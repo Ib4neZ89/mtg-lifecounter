@@ -70,6 +70,12 @@ const de = {
   'remove.confirm': '{player} aus dem Spiel entfernen? (Rückgängig möglich)',
   'history.playerAdded': '{player} ist dem Spiel beigetreten',
   'history.playerRemoved': '{player} wurde entfernt',
+  'history.playerMoved': '{player} hat den Platz gewechselt',
+  'player.move': 'Verschieben',
+  'player.delete': 'Löschen',
+  'player.edit': 'Name und Farbe',
+  'move.hint': 'Ziehen zum Verschieben – Loslassen setzt ab',
+  'move.cancel': 'Abbrechen',
 } as const;
 
 export type TKey = keyof typeof de;
@@ -144,6 +150,12 @@ const en: Record<TKey, string> = {
   'remove.confirm': 'Remove {player} from the game? (can be undone)',
   'history.playerAdded': '{player} joined the game',
   'history.playerRemoved': '{player} was removed',
+  'history.playerMoved': '{player} changed seats',
+  'player.move': 'Move',
+  'player.delete': 'Delete',
+  'player.edit': 'Name and color',
+  'move.hint': 'Drag to move – release to drop',
+  'move.cancel': 'Cancel',
 };
 
 const dicts: Record<Lang, Record<TKey, string>> = { de, en };

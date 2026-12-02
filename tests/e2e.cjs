@@ -151,6 +151,50 @@ const shots = process.argv[3] || null;
   assert.equal(await value('p2'), keep[1]);
   ok('Spieler entfernen und per Rückgängig mit allen Werten zurückholen');
 
+  // name pill: short tap = rename sheet
+  await page.locator('.panel[data-player="p1"] .name').click();
+  assert.ok(await page.locator('.overlay h2', { hasText: 'Spieler bearbeiten' }).isVisible());
+  await page.locator('.overlay .icon-btn').click();
+
+  // long press on name -> player menu -> move p1 onto the seat of p3; others shift
+  const seatOf = (p) => page.locator(`.seat:has(.panel[data-player="${p}"])`).getAttribute('data-index');
+  assert.equal(await seatOf('p1'), '0');
+  const nb = await page.locator('.panel[data-player="p1"] .name').boundingBox();
+  await page.mouse.move(nb.x + nb.width / 2, nb.y + nb.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(700);
+  await page.mouse.up();
+  await page.getByRole('button', { name: /Verschieben/ }).click();
+  assert.ok(await page.locator('.move-layer').isVisible());
+  const from = await page.locator('.seat[data-index="0"]').boundingBox();
+  const to = await page.locator('.seat[data-index="2"]').boundingBox();
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 12 });
+  await shot('08-verschieben');
+  await page.mouse.up();
+  assert.equal(await page.locator('.move-layer').count(), 0);
+  assert.equal(await seatOf('p1'), '2');
+  assert.equal(await seatOf('p2'), '0');
+  assert.equal(await seatOf('p3'), '1');
+  assert.deepEqual([await value('p1'), await value('p2')], keep);
+  ok('Namensschild halten → Verschieben: Spieler auf Platz 3 gezogen, andere rücken nach, Werte bleiben');
+  await page.locator('.hub').click();
+  await page.getByRole('button', { name: /Rückgängig/ }).click();
+  await page.locator('.overlay .icon-btn').click();
+  assert.equal(await seatOf('p1'), '0');
+  ok('Verschieben rückgängig gemacht');
+
+  // long press -> delete
+  const nb2 = await page.locator('.panel[data-player="p3"] .name').boundingBox();
+  await page.mouse.move(nb2.x + nb2.width / 2, nb2.y + nb2.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(700);
+  await page.mouse.up();
+  await page.getByRole('button', { name: /Löschen/ }).click();
+  assert.equal(await page.locator('.panel').count(), 2);
+  ok('Namensschild halten → Löschen');
+
   // layouts via setup
   for (const [n, life] of [
     [3, 40],

@@ -9,6 +9,7 @@ import {
   isDefeated,
   MERGE_WINDOW_MS,
   newGame,
+  movePlayer,
   removeCounter,
   removePlayer,
   restartGame,
@@ -252,6 +253,39 @@ describe('players during the game', () => {
     g = removePlayer(g, 'p3', T0);
     g = addPlayer(g, { name: 'Neu', color: '#000' }, T0 + 1);
     expect(g.players.map((p) => p.id)).toEqual(['p1', 'p2', 'p4']);
+  });
+});
+
+describe('movePlayer', () => {
+  const ids = (g: GameState) => g.players.map((p) => p.id);
+
+  it('moves forward and shifts the others back', () => {
+    const g = movePlayer(game(4), 'p1', 2, T0);
+    expect(ids(g)).toEqual(['p2', 'p3', 'p1', 'p4']);
+  });
+
+  it('moves backward and shifts the others forward', () => {
+    const g = movePlayer(game(4), 'p4', 0, T0);
+    expect(ids(g)).toEqual(['p4', 'p1', 'p2', 'p3']);
+  });
+
+  it('keeps all values and clamps the target', () => {
+    let g = changeValue(game(3, 20), 'p1', LIFE, -4, T0);
+    g = movePlayer(g, 'p1', 99, T0 + 1);
+    expect(ids(g)).toEqual(['p2', 'p3', 'p1']);
+    expect(g.players[2]!.life).toBe(16);
+  });
+
+  it('is a no-op for the same seat or unknown players', () => {
+    const g = game(3);
+    expect(movePlayer(g, 'p2', 1, T0)).toBe(g);
+    expect(movePlayer(g, 'nope', 0, T0)).toBe(g);
+  });
+
+  it('undo puts the player back', () => {
+    let g = movePlayer(game(5), 'p2', 4, T0);
+    g = undo(g);
+    expect(ids(g)).toEqual(['p1', 'p2', 'p3', 'p4', 'p5']);
   });
 });
 

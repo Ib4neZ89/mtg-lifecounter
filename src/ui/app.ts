@@ -13,6 +13,7 @@ import {
   MAX_PLAYERS,
   MERGE_WINDOW_MS,
   MIN_PLAYERS,
+  movePlayer,
   newGame,
   PLAYER_COLORS,
   removeCounter,
@@ -38,6 +39,13 @@ const activeKey = new Map<string, ValueKey>();
 /** Visible running delta per "player|key", cleared after the merge window. */
 const pending = new Map<string, { delta: number; timer: number }>();
 let structureSig = '';
+/** Active "move player" interaction: preview order while dragging. */
+let moving: { playerId: string; order: string[] } | null = null;
+
+function viewPlayers(): Player[] {
+  if (!moving) return state.players;
+  return moving.order.map((id) => state.players.find((p) => p.id === id)).filter((p): p is Player => !!p);
+}
 let storageWarned = false;
 
 const root = document.getElementById('app')!;
@@ -132,7 +140,8 @@ function signature(): string {
   }
   return JSON.stringify([
     getLang(),
-    state.players.map((p) => [p.id, p.name, p.color, p.counters.map((c) => c.typeId), activeKey.get(p.id) ?? LIFE]),
+    viewPlayers().map((p) => [p.id, p.name, p.color, p.counters.map((c) => c.typeId), activeKey.get(p.id) ?? LIFE]),
+    moving?.playerId ?? null,
   ]);
 }
 
@@ -146,13 +155,15 @@ function render(): void {
 }
 
 function buildTable(): void {
-  const layout = tableLayout(state.players.length);
-  const table = el('div', 'table');
+  const players = viewPlayers();
+  const layout = tableLayout(players.length);
+  const table = el('div', moving ? 'table is-moving' : 'table');
   table.style.gridTemplateRows = `repeat(${layout.rows}, 1fr)`;
   table.style.gridTemplateColumns = `repeat(${layout.cols}, 1fr)`;
-  state.players.forEach((player, i) => {
+  players.forEach((player, i) => {
     const seat = layout.seats[i]!;
     const cell = el('div', 'seat');
+    cell.dataset.index = String(i);
     cell.style.gridRow = `${seat.row} / span ${seat.rowSpan}`;
     cell.style.gridColumn = `${seat.col} / span ${seat.colSpan}`;
     const panel = buildPanel(player, seat.rot);
@@ -167,7 +178,7 @@ function buildTable(): void {
 
 function buildPanel(player: Player, rot: number): HTMLElement {
   const key = activeKey.get(player.id) ?? LIFE;
-  const panel = el('div', `panel rot${rot}`);
+  const panel = el('div', `panel rot${rot}${moving?.playerId === player.id ? ' lifted' : ''}`);
   panel.dataset.player = player.id;
   panel.style.setProperty('--player', player.color);
 
@@ -179,7 +190,7 @@ function buildPanel(player: Player, rot: number): HTMLElement {
   bindHold(minus, () => applyDelta(player.id, key, -1));
 
   const head = el('div', 'panel-head');
-  const name = button('name', player.name, () => openRename(player.id, rot));
+  const name = namePill(player, rot);
   head.append(name, el('span', 'defeated', t('defeated')));
 
   const center = el('div', 'value-box');
@@ -206,6 +217,123 @@ function buildPanel(player: Player, rot: number): HTMLElement {
 
   panel.append(plus, minus, head, center, chips);
   return panel;
+}
+
+const LONG_PRESS_MS = 500;
+
+/** Name pill: tap = edit name/color, long press = player menu (move, delete, edit). */
+function namePill(player: Player, rot: number): HTMLButtonElement {
+  const b = el('button', 'name', player.name);
+  b.type = 'button';
+  let timer = 0;
+  let long = false;
+  const cancel = () => clearTimeout(timer);
+  b.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    long = false;
+    timer = window.setTimeout(() => {
+      long = true;
+      if (navigator.vibrate) navigator.vibrate(20);
+      openPlayerMenu(player.id, rot);
+    }, LONG_PRESS_MS);
+  });
+  b.addEventListener('pointerup', cancel);
+  b.addEventListener('pointercancel', cancel);
+  b.addEventListener('pointerleave', cancel);
+  b.addEventListener('contextmenu', (e) => e.preventDefault());
+  b.addEventListener('click', () => {
+    if (long) return;
+    openRename(player.id, rot);
+  });
+  return b;
+}
+
+function openPlayerMenu(playerId: string, rot: number): void {
+  const player = state.players.find((p) => p.id === playerId);
+  if (!player) return;
+  openSheet(player.name, rot, (body, close) => {
+    const move = button('menu-item', `↔ ${t('player.move')}`, () => {
+      close();
+      startMove(playerId);
+    });
+    move.disabled = state.players.length < 2;
+    const del = button('menu-item', `🗑 ${t('player.delete')}`, () => {
+      if (!confirm(t('remove.confirm', { player: player.name }))) return;
+      close();
+      activeKey.delete(playerId);
+      commit(removePlayer(state, playerId, now()));
+    });
+    del.disabled = state.players.length <= MIN_PLAYERS;
+    body.append(
+      move,
+      del,
+      button('menu-item', `✎ ${t('player.edit')}`, () => {
+        close();
+        openRename(playerId, rot);
+      }),
+    );
+  });
+}
+
+/** Seat index under a screen point (the move layer lies on top, so look through it). */
+function seatIndexAt(x: number, y: number): number | undefined {
+  for (const e of document.elementsFromPoint(x, y)) {
+    if (e instanceof HTMLElement && e.classList.contains('seat') && e.dataset.index !== undefined) return Number(e.dataset.index);
+  }
+  return undefined;
+}
+
+function startMove(playerId: string): void {
+  const player = state.players.find((p) => p.id === playerId);
+  if (!player) return;
+  moving = { playerId, order: state.players.map((p) => p.id) };
+  render();
+
+  // a full-screen layer receives the drag, so rebuilding the table below never breaks pointer capture
+  const layer = el('div', 'move-layer');
+  const hint = el('div', 'move-hint', t('move.hint'));
+  const cancelBtn = button('move-cancel', t('move.cancel'), () => finish(false));
+  cancelBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+  const ghost = el('div', 'ghost', player.name);
+  ghost.style.background = player.color;
+  ghost.hidden = true;
+  layer.append(hint, cancelBtn, ghost);
+  document.body.append(layer);
+
+  let dragging = false;
+  const finish = (apply: boolean) => {
+    const target = moving ? moving.order.indexOf(playerId) : -1;
+    moving = null;
+    layer.remove();
+    if (apply && target >= 0) commit(movePlayer(state, playerId, target, now()));
+    structureSig = '';
+    render();
+  };
+  layer.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    layer.setPointerCapture(e.pointerId);
+    dragging = true;
+    hint.hidden = true;
+    ghost.hidden = false;
+    ghost.style.left = `${e.clientX}px`;
+    ghost.style.top = `${e.clientY}px`;
+  });
+  layer.addEventListener('pointermove', (e) => {
+    if (!dragging || !moving) return;
+    ghost.style.left = `${e.clientX}px`;
+    ghost.style.top = `${e.clientY}px`;
+    const target = seatIndexAt(e.clientX, e.clientY);
+    const current = moving.order.indexOf(playerId);
+    if (target === undefined || target === current) return;
+    const order = moving.order.filter((id) => id !== playerId);
+    order.splice(target, 0, playerId);
+    moving = { playerId, order };
+    render();
+  });
+  layer.addEventListener('pointerup', () => {
+    if (dragging) finish(true);
+  });
+  layer.addEventListener('pointercancel', () => finish(false));
 }
 
 function chip(playerId: string, key: ValueKey, symbol: string): HTMLButtonElement {
@@ -573,6 +701,8 @@ function historyText(e: HistoryEntry): string {
       return t('history.playerAdded', { player: e.name });
     case 'playerRemove':
       return t('history.playerRemoved', { player: e.name });
+    case 'playerMove':
+      return t('history.playerMoved', { player: playerName(e.playerId) });
     case 'info':
       return isTKey(e.textKey) ? t(e.textKey, e.params) : e.textKey;
   }

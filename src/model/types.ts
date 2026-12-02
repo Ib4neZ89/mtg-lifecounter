@@ -43,6 +43,7 @@ export type HistoryEntry =
   | { kind: 'counterRemove'; id: number; t: number; playerId: string; typeId: string; index: number; value: number }
   | { kind: 'playerAdd'; id: number; t: number; playerId: string; name: string }
   | { kind: 'playerRemove'; id: number; t: number; playerId: string; name: string; index: number; player: Player }
+  | { kind: 'playerMove'; id: number; t: number; playerId: string; from: number; to: number }
   | { kind: 'info'; id: number; t: number; textKey: string; params: Record<string, string | number> };
 
 export interface GameSettings {

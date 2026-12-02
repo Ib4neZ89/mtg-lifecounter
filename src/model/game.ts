@@ -205,6 +205,19 @@ export function removePlayer(state: GameState, playerId: string, now: number): G
   };
 }
 
+/** Moves a player to another seat; the players in between shift by one (like apps on a home screen). */
+export function movePlayer(state: GameState, playerId: string, toIndex: number, now: number): GameState {
+  const from = state.players.findIndex((p) => p.id === playerId);
+  if (from < 0) return state;
+  const to = Math.min(Math.max(0, Math.round(toIndex)), state.players.length - 1);
+  if (to === from) return state;
+  const players = [...state.players];
+  const [p] = players.splice(from, 1);
+  players.splice(to, 0, p!);
+  const entry: HistoryEntry = { kind: 'playerMove', id: state.nextHistoryId, t: now, playerId, from, to };
+  return { ...state, players, history: pushHistory(state, entry), nextHistoryId: state.nextHistoryId + 1 };
+}
+
 /** Suggests a color not used by the current players. */
 export function freeColor(state: GameState): string {
   return PLAYER_COLORS.find((c) => !state.players.some((p) => p.color === c)) ?? PLAYER_COLORS[state.players.length % PLAYER_COLORS.length]!;
@@ -247,6 +260,13 @@ export function undo(state: GameState): GameState {
     case 'playerRemove': {
       const rest = state.players.filter((p) => p.id !== e.playerId);
       rest.splice(Math.min(e.index, rest.length), 0, e.player);
+      players = rest;
+      break;
+    }
+    case 'playerMove': {
+      const rest = state.players.filter((p) => p.id !== e.playerId);
+      const moved = state.players.find((p) => p.id === e.playerId);
+      if (moved) rest.splice(Math.min(e.from, rest.length), 0, moved);
       players = rest;
       break;
     }

@@ -127,6 +127,30 @@ const shots = process.argv[3] || null;
   assert.deepEqual([await value('p1'), await value('p2')], before);
   ok('Speichern: Stand übersteht Neuladen');
 
+  // add a player during the game: others keep their values
+  const keep = [await value('p1'), await value('p2')];
+  await page.locator('.hub').click();
+  await page.getByRole('button', { name: /Spieler hinzufügen/ }).click();
+  assert.equal(await page.locator('.panel').count(), 3);
+  assert.deepEqual([await value('p1'), await value('p2')], keep);
+  assert.equal(await value('p3'), '20');
+  assert.equal(await page.locator('.panel[data-player="p3"] .name').innerText(), 'Spieler 3');
+  ok('Spieler hinzufügen mitten im Spiel: andere behalten ihren Stand, neuer mit Startleben');
+  await shot('07-spieler-hinzugefuegt');
+
+  // remove a player and undo it
+  await page.locator('.hub').click();
+  await page.getByRole('button', { name: /Spieler entfernen/ }).click();
+  await page.locator('.overlay .tile', { hasText: 'Spieler 2' }).click();
+  assert.equal(await page.locator('.panel').count(), 2);
+  assert.equal(await page.locator('.panel[data-player="p2"]').count(), 0);
+  await page.locator('.hub').click();
+  await page.getByRole('button', { name: /Rückgängig/ }).click();
+  await page.locator('.overlay .icon-btn').click();
+  assert.equal(await page.locator('.panel').count(), 3);
+  assert.equal(await value('p2'), keep[1]);
+  ok('Spieler entfernen und per Rückgängig mit allen Werten zurückholen');
+
   // layouts via setup
   for (const [n, life] of [
     [3, 40],

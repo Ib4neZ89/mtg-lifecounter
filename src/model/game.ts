@@ -152,6 +152,64 @@ export function renamePlayer(state: GameState, playerId: string, name: string, c
   };
 }
 
+/** Next free player id; also avoids ids of removed players that undo could restore. */
+function nextPlayerId(state: GameState): string {
+  let max = 0;
+  const seen = (id: string) => {
+    const n = Number.parseInt(id.replace(/^p/, ''), 10);
+    if (Number.isFinite(n)) max = Math.max(max, n);
+  };
+  state.players.forEach((p) => seen(p.id));
+  state.history.forEach((e) => {
+    if (e.kind === 'playerRemove' || e.kind === 'playerAdd') seen(e.playerId);
+  });
+  return `p${max + 1}`;
+}
+
+/** Adds a player during the game with the game's start life; others keep their state. */
+export function addPlayer(state: GameState, setup: PlayerSetup, now: number): GameState {
+  if (state.players.length >= MAX_PLAYERS) return state;
+  const id = nextPlayerId(state);
+  const player: Player = {
+    id,
+    name: setup.name.trim() || id.toUpperCase(),
+    color: setup.color,
+    life: state.settings.startLife,
+    counters: [],
+  };
+  const players = [...state.players, player];
+  const entry: HistoryEntry = { kind: 'playerAdd', id: state.nextHistoryId, t: now, playerId: id, name: player.name };
+  return {
+    ...state,
+    players,
+    settings: { ...state.settings, playerCount: players.length },
+    history: pushHistory(state, entry),
+    nextHistoryId: state.nextHistoryId + 1,
+  };
+}
+
+/** Removes a player during the game (at least one stays); undo restores them with all values. */
+export function removePlayer(state: GameState, playerId: string, now: number): GameState {
+  if (state.players.length <= MIN_PLAYERS) return state;
+  const index = state.players.findIndex((p) => p.id === playerId);
+  if (index < 0) return state;
+  const player = state.players[index]!;
+  const players = state.players.filter((p) => p.id !== playerId);
+  const entry: HistoryEntry = { kind: 'playerRemove', id: state.nextHistoryId, t: now, playerId, name: player.name, index, player };
+  return {
+    ...state,
+    players,
+    settings: { ...state.settings, playerCount: players.length },
+    history: pushHistory(state, entry),
+    nextHistoryId: state.nextHistoryId + 1,
+  };
+}
+
+/** Suggests a color not used by the current players. */
+export function freeColor(state: GameState): string {
+  return PLAYER_COLORS.find((c) => !state.players.some((p) => p.color === c)) ?? PLAYER_COLORS[state.players.length % PLAYER_COLORS.length]!;
+}
+
 export function addInfo(state: GameState, textKey: string, params: Record<string, string | number>, now: number): GameState {
   const entry: HistoryEntry = { kind: 'info', id: state.nextHistoryId, t: now, textKey, params };
   return { ...state, history: pushHistory(state, entry), nextHistoryId: state.nextHistoryId + 1 };
@@ -183,10 +241,19 @@ export function undo(state: GameState): GameState {
         return { ...p, counters };
       });
       break;
+    case 'playerAdd':
+      players = state.players.filter((p) => p.id !== e.playerId);
+      break;
+    case 'playerRemove': {
+      const rest = state.players.filter((p) => p.id !== e.playerId);
+      rest.splice(Math.min(e.index, rest.length), 0, e.player);
+      players = rest;
+      break;
+    }
     case 'info':
       break;
   }
-  return { ...state, players, history };
+  return { ...state, players, history, settings: { ...state.settings, playerCount: players.length } };
 }
 
 /** A player is marked defeated at 0 life or less, or when a counter reaches its lethal value. */

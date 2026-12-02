@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   addCounter,
   addInfo,
+  addPlayer,
   canUndo,
   changeValue,
   defineCustomCounter,
@@ -9,6 +10,7 @@ import {
   MERGE_WINDOW_MS,
   newGame,
   removeCounter,
+  removePlayer,
   restartGame,
   undo,
 } from '../src/model/game';
@@ -199,6 +201,57 @@ describe('undo', () => {
     g = changeValue(g, 'p1', LIFE, -1, T0 + 100);
     expect(g.history).toHaveLength(1);
     expect(g.history[0]).toMatchObject({ from: 20, to: 19 });
+  });
+});
+
+describe('players during the game', () => {
+  it('adds a player with the start life and keeps the others', () => {
+    let g = game(2, 40);
+    g = changeValue(g, 'p1', LIFE, -7, T0);
+    g = addPlayer(g, { name: 'Neu', color: '#000' }, T0 + 10);
+    expect(g.players.map((p) => p.life)).toEqual([33, 40, 40]);
+    expect(g.players[2]).toMatchObject({ id: 'p3', name: 'Neu' });
+    expect(g.settings.playerCount).toBe(3);
+  });
+
+  it('does not exceed 6 players', () => {
+    const g = game(6);
+    expect(addPlayer(g, { name: 'X', color: '#000' }, T0)).toBe(g);
+  });
+
+  it('removes a player but never the last one', () => {
+    let g = game(2);
+    g = removePlayer(g, 'p1', T0);
+    expect(g.players.map((p) => p.id)).toEqual(['p2']);
+    expect(g.settings.playerCount).toBe(1);
+    expect(removePlayer(g, 'p2', T0)).toBe(g);
+  });
+
+  it('undo restores a removed player with values and position', () => {
+    let g = game(3, 20);
+    g = addCounter(g, 'p2', 'poison', T0);
+    g = changeValue(g, 'p2', 'poison', 3, T0 + 1);
+    g = changeValue(g, 'p2', LIFE, -5, T0 + 2);
+    g = removePlayer(g, 'p2', T0 + 3);
+    g = undo(g);
+    expect(g.players.map((p) => p.id)).toEqual(['p1', 'p2', 'p3']);
+    expect(g.players[1]).toMatchObject({ life: 15, counters: [{ typeId: 'poison', value: 3 }] });
+    expect(g.settings.playerCount).toBe(3);
+  });
+
+  it('undo removes an added player', () => {
+    let g = game(2);
+    g = addPlayer(g, { name: 'Neu', color: '#000' }, T0);
+    g = undo(g);
+    expect(g.players).toHaveLength(2);
+    expect(g.settings.playerCount).toBe(2);
+  });
+
+  it('new ids never collide with removed players that undo could restore', () => {
+    let g = game(3);
+    g = removePlayer(g, 'p3', T0);
+    g = addPlayer(g, { name: 'Neu', color: '#000' }, T0 + 1);
+    expect(g.players.map((p) => p.id)).toEqual(['p1', 'p2', 'p4']);
   });
 });
 

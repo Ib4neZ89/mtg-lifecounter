@@ -2,10 +2,12 @@ import { allCounterTypes, findCounterType } from '../model/counters';
 import {
   addCounter,
   addInfo,
+  addPlayer,
   canUndo,
   changeValue,
   defaultPlayerSetup,
   defineCustomCounter,
+  freeColor,
   getValue,
   isDefeated,
   MAX_PLAYERS,
@@ -14,6 +16,7 @@ import {
   newGame,
   PLAYER_COLORS,
   removeCounter,
+  removePlayer,
   renamePlayer,
   restartGame,
   START_LIFE_PRESETS,
@@ -71,7 +74,14 @@ function fmtDelta(d: number): string {
 }
 
 function playerName(id: string): string {
-  return state.players.find((p) => p.id === id)?.name ?? id;
+  const current = state.players.find((p) => p.id === id);
+  if (current) return current.name;
+  // removed players: take the name from the history
+  for (let i = state.history.length - 1; i >= 0; i--) {
+    const e = state.history[i]!;
+    if ((e.kind === 'playerRemove' || e.kind === 'playerAdd') && e.playerId === id) return e.name;
+  }
+  return id;
 }
 
 function now(): number {
@@ -292,6 +302,24 @@ function openMenu(): void {
         close();
         openTools();
       }),
+      (() => {
+        const b = button('menu-item', `👤＋ ${t('menu.addPlayer')}`, () => {
+          close();
+          let n = 1;
+          while (state.players.some((p) => p.name === t('player.default', { n }))) n++;
+          commit(addPlayer(state, { name: t('player.default', { n }), color: freeColor(state) }, now()));
+        });
+        b.disabled = state.players.length >= MAX_PLAYERS;
+        return b;
+      })(),
+      (() => {
+        const b = button('menu-item', `👤− ${t('menu.removePlayer')}`, () => {
+          close();
+          openRemovePlayer();
+        });
+        b.disabled = state.players.length <= MIN_PLAYERS;
+        return b;
+      })(),
       button('menu-item', `⟲ ${t('menu.restart')}`, () => {
         if (!confirm(t('confirm.restart'))) return;
         close();
@@ -419,6 +447,21 @@ function swatches(selected: string, onPick: (c: string) => void): HTMLElement {
   return wrap;
 }
 
+function openRemovePlayer(): void {
+  openSheet(t('remove.title'), 0, (body, close) => {
+    for (const p of state.players) {
+      const b = button('tile', p.name, () => {
+        if (!confirm(t('remove.confirm', { player: p.name }))) return;
+        close();
+        activeKey.delete(p.id);
+        commit(removePlayer(state, p.id, now()));
+      });
+      b.style.borderLeft = `8px solid ${p.color}`;
+      body.append(b);
+    }
+  });
+}
+
 function openRename(playerId: string, rot: number): void {
   const player = state.players.find((p) => p.id === playerId);
   if (!player) return;
@@ -526,6 +569,10 @@ function historyText(e: HistoryEntry): string {
       return t('history.added', { player: playerName(e.playerId), counter: keyLabel(e.typeId) });
     case 'counterRemove':
       return t('history.removed', { player: playerName(e.playerId), counter: keyLabel(e.typeId) });
+    case 'playerAdd':
+      return t('history.playerAdded', { player: e.name });
+    case 'playerRemove':
+      return t('history.playerRemoved', { player: e.name });
     case 'info':
       return isTKey(e.textKey) ? t(e.textKey, e.params) : e.textKey;
   }

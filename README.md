@@ -4,7 +4,7 @@ Web-App (PWA) zum Zählen von Lebenspunkten und Zählern für Magic: The Gatheri
 
 ## Funktionen (Version 1)
 
-- 1–6 Spieler, Felder zum Tisch ausgerichtet; Startleben 20 / 30 / 40 oder frei
+- 1–6 Spieler, Felder zum Tisch ausgerichtet; Startleben 20 / 30 / 40 oder frei; Spieler auch während des Spiels hinzufügen oder entfernen (rückgängig machbar)
 - Leben: obere Hälfte tippen = +1, untere = −1, Halten zählt weiter; laufende Änderung wird angezeigt
 - Verlauf mit Uhrzeit; Rückgängig über mehrere Schritte (schnelle Änderungen an einem Wert zählen als ein Schritt)
 - Zähler je Spieler: Gift (besiegt bei 10), Energie, Erfahrung, Loyalität, Sturm, Schätze, Spielsteine, +1/+1-Marken, Mana W/U/B/R/G/C und eigene Zähler; Zähler-Chip antippen macht ihn zum großen Wert

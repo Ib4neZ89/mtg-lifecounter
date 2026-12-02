@@ -64,6 +64,12 @@ const de = {
   'storage.failed': 'Spielstand konnte nicht gespeichert werden.',
   'rename.title': 'Spieler bearbeiten',
   'rename.save': 'Speichern',
+  'menu.addPlayer': 'Spieler hinzufügen',
+  'menu.removePlayer': 'Spieler entfernen',
+  'remove.title': 'Spieler entfernen',
+  'remove.confirm': '{player} aus dem Spiel entfernen? (Rückgängig möglich)',
+  'history.playerAdded': '{player} ist dem Spiel beigetreten',
+  'history.playerRemoved': '{player} wurde entfernt',
 } as const;
 
 export type TKey = keyof typeof de;
@@ -132,6 +138,12 @@ const en: Record<TKey, string> = {
   'storage.failed': 'Could not save the game.',
   'rename.title': 'Edit player',
   'rename.save': 'Save',
+  'menu.addPlayer': 'Add player',
+  'menu.removePlayer': 'Remove player',
+  'remove.title': 'Remove player',
+  'remove.confirm': 'Remove {player} from the game? (can be undone)',
+  'history.playerAdded': '{player} joined the game',
+  'history.playerRemoved': '{player} was removed',
 };
 
 const dicts: Record<Lang, Record<TKey, string>> = { de, en };

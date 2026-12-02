@@ -1,0 +1,1 @@
+Fortschritt Session „MTG Life counter App Development“ (MTG Life Counter): Skill session-fortschritt, Seite https://claude.ai/artifact/9qXk4kxhUzj66adPPJ1zFB. Den Skill laden, bevor ein Auftrag bearbeitet wird, auch nach Neustart, Wiederaufnahme oder Verdichtung; er regelt, welche Session auf welcher Seite schreibt.

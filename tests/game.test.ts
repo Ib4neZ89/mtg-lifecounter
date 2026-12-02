@@ -1,0 +1,281 @@
+import { describe, expect, it } from 'vitest';
+import {
+  addCounter,
+  addInfo,
+  canUndo,
+  changeValue,
+  defineCustomCounter,
+  isDefeated,
+  MERGE_WINDOW_MS,
+  newGame,
+  removeCounter,
+  restartGame,
+  undo,
+} from '../src/model/game';
+import { LIFE, type GameState } from '../src/model/types';
+import { flipCoin, pickIndex, randomInt, rollDie } from '../src/model/random';
+import { isGameState, loadGame, saveGame, type KeyValueStore } from '../src/model/storage';
+
+const T0 = 1_000_000;
+
+function game(players = 2, life = 20): GameState {
+  return newGame({ playerCount: players, startLife: life }, [], T0);
+}
+
+describe('newGame', () => {
+  it('creates the requested players with the start life', () => {
+    const g = game(4, 40);
+    expect(g.players).toHaveLength(4);
+    expect(g.players.every((p) => p.life === 40)).toBe(true);
+    expect(new Set(g.players.map((p) => p.id)).size).toBe(4);
+  });
+
+  it('clamps the player count to 1..6', () => {
+    expect(game(0).players).toHaveLength(1);
+    expect(game(9).players).toHaveLength(6);
+  });
+
+  it('uses given names and falls back for empty ones', () => {
+    const g = newGame({ playerCount: 2, startLife: 20 }, [{ name: ' Anna ', color: '#000' }, { name: '  ', color: '#111' }], T0);
+    expect(g.players[0]!.name).toBe('Anna');
+    expect(g.players[1]!.name).toBe('P2');
+  });
+
+  it('restart keeps players and custom counters but resets values and history', () => {
+    let g = game(2, 30);
+    g = defineCustomCounter(g, { name: 'Rad', symbol: 'R', start: 0 }).state;
+    g = changeValue(g, 'p1', LIFE, -5, T0);
+    const r = restartGame(g, T0 + 10);
+    expect(r.players[0]!.life).toBe(30);
+    expect(r.history).toHaveLength(0);
+    expect(r.customTypes).toHaveLength(1);
+    expect(r.players.map((p) => p.name)).toEqual(g.players.map((p) => p.name));
+  });
+});
+
+describe('changeValue and history merging', () => {
+  it('merges rapid changes of the same value into one entry', () => {
+    let g = game();
+    g = changeValue(g, 'p1', LIFE, -1, T0);
+    g = changeValue(g, 'p1', LIFE, -1, T0 + 500);
+    g = changeValue(g, 'p1', LIFE, -1, T0 + 1000);
+    expect(g.players[0]!.life).toBe(17);
+    expect(g.history).toHaveLength(1);
+    expect(g.history[0]).toMatchObject({ kind: 'value', from: 20, to: 17 });
+  });
+
+  it('starts a new entry after the merge window', () => {
+    let g = game();
+    g = changeValue(g, 'p1', LIFE, -1, T0);
+    g = changeValue(g, 'p1', LIFE, -1, T0 + MERGE_WINDOW_MS + 1);
+    expect(g.history).toHaveLength(2);
+  });
+
+  it('starts a new entry for another player or value', () => {
+    let g = game();
+    g = addCounter(g, 'p1', 'poison', T0);
+    g = changeValue(g, 'p1', LIFE, -1, T0 + 10);
+    g = changeValue(g, 'p2', LIFE, -1, T0 + 20);
+    g = changeValue(g, 'p1', 'poison', 1, T0 + 30);
+    expect(g.history.map((e) => e.kind)).toEqual(['counterAdd', 'value', 'value', 'value']);
+  });
+
+  it('drops an entry whose merged changes cancel out', () => {
+    let g = game();
+    g = changeValue(g, 'p1', LIFE, -2, T0);
+    g = changeValue(g, 'p1', LIFE, 2, T0 + 100);
+    expect(g.players[0]!.life).toBe(20);
+    expect(g.history).toHaveLength(0);
+  });
+
+  it('allows negative life but respects counter minimums', () => {
+    let g = game(2, 1);
+    g = changeValue(g, 'p1', LIFE, -3, T0);
+    expect(g.players[0]!.life).toBe(-2);
+    g = addCounter(g, 'p1', 'poison', T0);
+    g = changeValue(g, 'p1', 'poison', -1, T0 + 5000);
+    expect(g.players[0]!.counters[0]!.value).toBe(0);
+  });
+
+  it('ignores unknown players and counters the player does not have', () => {
+    const g = game();
+    expect(changeValue(g, 'nope', LIFE, -1, T0)).toBe(g);
+    expect(changeValue(g, 'p1', 'poison', 1, T0)).toBe(g);
+  });
+});
+
+describe('counters', () => {
+  it('adds a counter only once with its start value', () => {
+    let g = game();
+    g = addCounter(g, 'p1', 'energy', T0);
+    g = addCounter(g, 'p1', 'energy', T0);
+    expect(g.players[0]!.counters).toEqual([{ typeId: 'energy', value: 0 }]);
+  });
+
+  it('rejects unknown counter types', () => {
+    const g = game();
+    expect(addCounter(g, 'p1', 'unknown', T0)).toBe(g);
+  });
+
+  it('defines custom counters with unique ids', () => {
+    let g = game();
+    const a = defineCustomCounter(g, { name: 'Rad', symbol: '', start: 3 });
+    g = a.state;
+    const b = defineCustomCounter(g, { name: '', symbol: 'X', start: 0, lethalAt: 5 });
+    g = b.state;
+    expect(a.typeId).not.toBe(b.typeId);
+    expect(g.customTypes[0]).toMatchObject({ name: 'Rad', symbol: '●', start: 3, min: 0 });
+    expect(g.customTypes[1]).toMatchObject({ symbol: 'X', lethalAt: 5 });
+    g = addCounter(g, 'p2', a.typeId, T0);
+    expect(g.players[1]!.counters[0]!.value).toBe(3);
+  });
+
+  it('custom counters may allow negative values', () => {
+    let g = game();
+    const r = defineCustomCounter(g, { name: 'Neg', symbol: 'N', start: 0, allowNegative: true });
+    g = addCounter(r.state, 'p1', r.typeId, T0);
+    g = changeValue(g, 'p1', r.typeId, -2, T0 + 10);
+    expect(g.players[0]!.counters[0]!.value).toBe(-2);
+  });
+});
+
+describe('undo', () => {
+  it('reverts a merged value change in one step', () => {
+    let g = game();
+    g = changeValue(g, 'p1', LIFE, -1, T0);
+    g = changeValue(g, 'p1', LIFE, -1, T0 + 100);
+    g = undo(g);
+    expect(g.players[0]!.life).toBe(20);
+    expect(canUndo(g)).toBe(false);
+  });
+
+  it('undoes several steps in reverse order', () => {
+    let g = game();
+    g = changeValue(g, 'p1', LIFE, -3, T0);
+    g = changeValue(g, 'p2', LIFE, -4, T0 + 10);
+    g = undo(g);
+    expect(g.players[1]!.life).toBe(20);
+    expect(g.players[0]!.life).toBe(17);
+    g = undo(g);
+    expect(g.players[0]!.life).toBe(20);
+  });
+
+  it('restores a removed counter with its value and position', () => {
+    let g = game();
+    g = addCounter(g, 'p1', 'poison', T0);
+    g = addCounter(g, 'p1', 'energy', T0 + 1);
+    g = changeValue(g, 'p1', 'poison', 4, T0 + 2);
+    g = removeCounter(g, 'p1', 'poison', T0 + 3);
+    expect(g.players[0]!.counters.map((c) => c.typeId)).toEqual(['energy']);
+    g = undo(g);
+    expect(g.players[0]!.counters).toEqual([
+      { typeId: 'poison', value: 4 },
+      { typeId: 'energy', value: 0 },
+    ]);
+  });
+
+  it('removes an added counter', () => {
+    let g = game();
+    g = addCounter(g, 'p1', 'storm', T0);
+    g = undo(g);
+    expect(g.players[0]!.counters).toEqual([]);
+  });
+
+  it('skips info entries and keeps them', () => {
+    let g = game();
+    g = changeValue(g, 'p1', LIFE, -1, T0);
+    g = addInfo(g, 'info.die', { sides: 20, result: 7 }, T0 + 10);
+    g = undo(g);
+    expect(g.players[0]!.life).toBe(20);
+    expect(g.history.map((e) => e.kind)).toEqual(['info']);
+    expect(canUndo(g)).toBe(false);
+    expect(undo(g)).toBe(g);
+  });
+
+  it('a change after undo starts a fresh entry', () => {
+    let g = game();
+    g = changeValue(g, 'p1', LIFE, -1, T0);
+    g = undo(g);
+    g = changeValue(g, 'p1', LIFE, -1, T0 + 100);
+    expect(g.history).toHaveLength(1);
+    expect(g.history[0]).toMatchObject({ from: 20, to: 19 });
+  });
+});
+
+describe('isDefeated', () => {
+  it('at 0 life or less', () => {
+    let g = game(2, 1);
+    expect(isDefeated(g, g.players[0]!)).toBe(false);
+    g = changeValue(g, 'p1', LIFE, -1, T0);
+    expect(isDefeated(g, g.players[0]!)).toBe(true);
+  });
+
+  it('at 10 poison', () => {
+    let g = game();
+    g = addCounter(g, 'p1', 'poison', T0);
+    g = changeValue(g, 'p1', 'poison', 9, T0 + 1);
+    expect(isDefeated(g, g.players[0]!)).toBe(false);
+    g = changeValue(g, 'p1', 'poison', 1, T0 + 2);
+    expect(isDefeated(g, g.players[0]!)).toBe(true);
+  });
+});
+
+describe('random', () => {
+  it('maps the rng onto the full range', () => {
+    expect(rollDie(20, () => 0)).toBe(1);
+    expect(rollDie(20, () => 0.999999)).toBe(20);
+    expect(flipCoin(() => 0.1)).toBe('heads');
+    expect(flipCoin(() => 0.9)).toBe('tails');
+    expect(pickIndex(4, () => 0.5)).toBe(2);
+  });
+
+  it('crypto path stays within range and hits every face', () => {
+    const seen = new Set<number>();
+    for (let i = 0; i < 2000; i++) {
+      const r = rollDie(6);
+      expect(r).toBeGreaterThanOrEqual(1);
+      expect(r).toBeLessThanOrEqual(6);
+      seen.add(r);
+    }
+    expect(seen.size).toBe(6);
+  });
+
+  it('rejects invalid ranges', () => {
+    expect(() => randomInt(0)).toThrow(RangeError);
+    expect(() => randomInt(1.5)).toThrow(RangeError);
+  });
+});
+
+describe('storage', () => {
+  function memStore(): KeyValueStore & { data: Map<string, string> } {
+    const data = new Map<string, string>();
+    return { data, getItem: (k) => data.get(k) ?? null, setItem: (k, v) => void data.set(k, v) };
+  }
+
+  it('round-trips a game', () => {
+    const s = memStore();
+    const g = changeValue(game(3, 40), 'p2', LIFE, -7, T0);
+    expect(saveGame(s, g)).toBe(true);
+    expect(loadGame(s)).toEqual(g);
+  });
+
+  it('returns null for missing, corrupt or foreign data', () => {
+    const s = memStore();
+    expect(loadGame(s)).toBeNull();
+    s.data.set('mtglc:game:v1', '{not json');
+    expect(loadGame(s)).toBeNull();
+    s.data.set('mtglc:game:v1', JSON.stringify({ version: 2 }));
+    expect(loadGame(s)).toBeNull();
+    expect(isGameState(null)).toBe(false);
+  });
+
+  it('reports a failed write instead of throwing', () => {
+    const s: KeyValueStore = {
+      getItem: () => null,
+      setItem: () => {
+        throw new Error('QuotaExceeded');
+      },
+    };
+    expect(saveGame(s, game())).toBe(false);
+  });
+});

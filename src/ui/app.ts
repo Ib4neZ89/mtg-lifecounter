@@ -1,0 +1,635 @@
+import { allCounterTypes, findCounterType } from '../model/counters';
+import {
+  addCounter,
+  addInfo,
+  canUndo,
+  changeValue,
+  defaultPlayerSetup,
+  defineCustomCounter,
+  getValue,
+  isDefeated,
+  MAX_PLAYERS,
+  MERGE_WINDOW_MS,
+  MIN_PLAYERS,
+  newGame,
+  PLAYER_COLORS,
+  removeCounter,
+  renamePlayer,
+  restartGame,
+  START_LIFE_PRESETS,
+  undo,
+  type PlayerSetup,
+} from '../model/game';
+import { DICE, flipCoin, pickIndex, rollDie } from '../model/random';
+import { loadGame, loadPrefs, saveGame, savePrefs } from '../model/storage';
+import { LIFE, type CounterType, type GameState, type HistoryEntry, type Player, type ValueKey } from '../model/types';
+import { detectLang, getLang, isTKey, setLang, t, type Lang, type TKey } from '../i18n';
+import { tableLayout } from './layout';
+
+const HOLD_DELAY_MS = 450;
+const HOLD_REPEAT_MS = 110;
+
+let state: GameState;
+/** Which value each player's panel shows large (life or a counter id). UI-only, not persisted. */
+const activeKey = new Map<string, ValueKey>();
+/** Visible running delta per "player|key", cleared after the merge window. */
+const pending = new Map<string, { delta: number; timer: number }>();
+let structureSig = '';
+let storageWarned = false;
+
+const root = document.getElementById('app')!;
+
+// ---------- helpers ----------
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function button(cls: string, text: string, onClick: () => void): HTMLButtonElement {
+  const b = el('button', cls, text);
+  b.type = 'button';
+  b.addEventListener('click', onClick);
+  return b;
+}
+
+function counterName(type: CounterType): string {
+  if (type.nameKey && isTKey(type.nameKey)) return t(type.nameKey);
+  return type.name ?? type.id;
+}
+
+function keyLabel(key: ValueKey): string {
+  if (key === LIFE) return t('life');
+  const type = findCounterType(state, key);
+  return type ? counterName(type) : key;
+}
+
+function fmtDelta(d: number): string {
+  return d > 0 ? `+${d}` : `−${Math.abs(d)}`;
+}
+
+function playerName(id: string): string {
+  return state.players.find((p) => p.id === id)?.name ?? id;
+}
+
+function now(): number {
+  return Date.now();
+}
+
+// ---------- state ----------
+
+function commit(next: GameState): void {
+  if (next === state) return;
+  state = next;
+  if (!saveGame(localStorage, state) && !storageWarned) {
+    storageWarned = true;
+    toast(t('storage.failed'));
+  }
+  render();
+}
+
+function applyDelta(playerId: string, key: ValueKey, delta: number): void {
+  const before = state;
+  commit(changeValue(state, playerId, key, delta, now()));
+  if (state === before) return;
+  const id = `${playerId}|${key}`;
+  const p = pending.get(id);
+  if (p) clearTimeout(p.timer);
+  const delta2 = (p?.delta ?? 0) + delta;
+  const timer = window.setTimeout(() => {
+    pending.delete(id);
+    render();
+  }, MERGE_WINDOW_MS);
+  pending.set(id, { delta: delta2, timer });
+  if (navigator.vibrate) navigator.vibrate(8);
+  render();
+}
+
+function clearPending(): void {
+  pending.forEach((p) => clearTimeout(p.timer));
+  pending.clear();
+}
+
+// ---------- table ----------
+
+function signature(): string {
+  // a counter shown large may disappear (removed, undone): fall back to life
+  for (const p of state.players) {
+    const k = activeKey.get(p.id);
+    if (k !== undefined && k !== LIFE && !p.counters.some((c) => c.typeId === k)) activeKey.delete(p.id);
+  }
+  return JSON.stringify([
+    getLang(),
+    state.players.map((p) => [p.id, p.name, p.color, p.counters.map((c) => c.typeId), activeKey.get(p.id) ?? LIFE]),
+  ]);
+}
+
+function render(): void {
+  const sig = signature();
+  if (sig !== structureSig) {
+    structureSig = sig;
+    buildTable();
+  }
+  updateValues();
+}
+
+function buildTable(): void {
+  const layout = tableLayout(state.players.length);
+  const table = el('div', 'table');
+  table.style.gridTemplateRows = `repeat(${layout.rows}, 1fr)`;
+  table.style.gridTemplateColumns = `repeat(${layout.cols}, 1fr)`;
+  state.players.forEach((player, i) => {
+    const seat = layout.seats[i]!;
+    const cell = el('div', 'seat');
+    cell.style.gridRow = `${seat.row} / span ${seat.rowSpan}`;
+    cell.style.gridColumn = `${seat.col} / span ${seat.colSpan}`;
+    const panel = buildPanel(player, seat.rot);
+    cell.append(panel);
+    table.append(cell);
+  });
+  const hub = button(state.players.length === 1 ? 'hub solo' : 'hub', '☰', openMenu);
+  hub.setAttribute('aria-label', t('menu.title'));
+  table.append(hub);
+  root.replaceChildren(table);
+}
+
+function buildPanel(player: Player, rot: number): HTMLElement {
+  const key = activeKey.get(player.id) ?? LIFE;
+  const panel = el('div', `panel rot${rot}`);
+  panel.dataset.player = player.id;
+  panel.style.setProperty('--player', player.color);
+
+  const plus = el('div', 'zone zone-plus');
+  const minus = el('div', 'zone zone-minus');
+  plus.append(el('span', 'zone-hint', '+'));
+  minus.append(el('span', 'zone-hint', '−'));
+  bindHold(plus, () => applyDelta(player.id, key, +1));
+  bindHold(minus, () => applyDelta(player.id, key, -1));
+
+  const head = el('div', 'panel-head');
+  const name = button('name', player.name, () => openRename(player.id, rot));
+  head.append(name, el('span', 'defeated', t('defeated')));
+
+  const center = el('div', 'value-box');
+  const label = el('div', 'value-label', key === LIFE ? '' : `${findCounterType(state, key)?.symbol ?? ''} ${keyLabel(key)}`);
+  const value = el('div', 'value');
+  value.dataset.value = key;
+  const delta = el('div', 'delta');
+  const wrap = el('div', 'value-wrap');
+  wrap.append(value, delta);
+  center.append(label, wrap);
+
+  const chips = el('div', 'chips');
+  if (key !== LIFE) {
+    chips.append(chip(player.id, LIFE, '♥'));
+  }
+  for (const c of player.counters) {
+    const type = findCounterType(state, c.typeId);
+    if (!type || c.typeId === key) continue;
+    chips.append(chip(player.id, c.typeId, type.symbol));
+  }
+  const add = button('chip chip-add', '＋', () => openCounters(player.id, rot));
+  add.setAttribute('aria-label', t('counters.available'));
+  chips.append(add);
+
+  panel.append(plus, minus, head, center, chips);
+  return panel;
+}
+
+function chip(playerId: string, key: ValueKey, symbol: string): HTMLButtonElement {
+  const b = button('chip', '', () => {
+    activeKey.set(playerId, key);
+    render();
+  });
+  b.dataset.key = key;
+  b.setAttribute('aria-label', keyLabel(key));
+  b.append(el('span', 'chip-sym', symbol), el('span', 'chip-val'));
+  return b;
+}
+
+function updateValues(): void {
+  for (const player of state.players) {
+    const panel = root.querySelector<HTMLElement>(`.panel[data-player="${player.id}"]`);
+    if (!panel) continue;
+    const key = activeKey.get(player.id) ?? LIFE;
+    const v = getValue(player, key);
+    const valueEl = panel.querySelector<HTMLElement>('.value')!;
+    valueEl.textContent = v === undefined ? '–' : String(v);
+    const p = pending.get(`${player.id}|${key}`);
+    const deltaEl = panel.querySelector<HTMLElement>('.delta')!;
+    deltaEl.textContent = p ? fmtDelta(p.delta) : '';
+    deltaEl.classList.toggle('neg', !!p && p.delta < 0);
+    panel.classList.toggle('is-defeated', isDefeated(state, player));
+    panel.querySelectorAll<HTMLElement>('.chip[data-key]').forEach((c) => {
+      const k = c.dataset.key!;
+      const val = getValue(player, k);
+      c.querySelector('.chip-val')!.textContent = val === undefined ? '' : String(val);
+      const type = k === LIFE ? undefined : findCounterType(state, k);
+      c.classList.toggle('lethal', type?.lethalAt !== undefined && val !== undefined && val >= type.lethalAt);
+    });
+  }
+}
+
+/** Tap = one step; holding repeats after a short delay. */
+function bindHold(target: HTMLElement, step: () => void): void {
+  let delayTimer = 0;
+  let repeatTimer = 0;
+  const stop = () => {
+    clearTimeout(delayTimer);
+    clearInterval(repeatTimer);
+    delayTimer = repeatTimer = 0;
+  };
+  target.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    target.setPointerCapture(e.pointerId);
+    requestWakeLock();
+    step();
+    delayTimer = window.setTimeout(() => {
+      repeatTimer = window.setInterval(step, HOLD_REPEAT_MS);
+    }, HOLD_DELAY_MS);
+  });
+  target.addEventListener('pointerup', stop);
+  target.addEventListener('pointercancel', stop);
+  target.addEventListener('lostpointercapture', stop);
+  target.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+
+// ---------- sheets ----------
+
+function openSheet(title: string, rot: number, build: (body: HTMLElement, close: () => void) => void): void {
+  const overlay = el('div', 'overlay');
+  const sheet = el('div', `sheet rot${rot}`);
+  const head = el('div', 'sheet-head');
+  const close = () => overlay.remove();
+  head.append(el('h2', '', title), button('icon-btn', '✕', close));
+  const body = el('div', 'sheet-body');
+  sheet.append(head, body);
+  overlay.append(sheet);
+  overlay.addEventListener('pointerdown', (e) => {
+    if (e.target === overlay) close();
+  });
+  build(body, close);
+  document.body.append(overlay);
+}
+
+function openMenu(): void {
+  openSheet(t('menu.title'), 0, (body, close) => {
+    const undoBtn = button('menu-item', `↶ ${t('menu.undo')}`, () => {
+      commit(undo(state));
+      undoBtn.disabled = !canUndo(state);
+    });
+    undoBtn.disabled = !canUndo(state);
+    body.append(
+      undoBtn,
+      button('menu-item', `☰ ${t('menu.history')}`, () => {
+        close();
+        openHistory();
+      }),
+      button('menu-item', `🎲 ${t('menu.tools')}`, () => {
+        close();
+        openTools();
+      }),
+      button('menu-item', `⟲ ${t('menu.restart')}`, () => {
+        if (!confirm(t('confirm.restart'))) return;
+        close();
+        clearPending();
+        activeKey.clear();
+        commit(restartGame(state, now()));
+      }),
+      button('menu-item', `＋ ${t('menu.newGame')}`, () => {
+        close();
+        openSetup();
+      }),
+      button('menu-item', `🌐 ${t('menu.language')}`, () => {
+        const lang: Lang = getLang() === 'de' ? 'en' : 'de';
+        setLang(lang);
+        savePrefs(localStorage, { lang });
+        close();
+        render();
+      }),
+    );
+    if (document.fullscreenEnabled) {
+      body.append(
+        button('menu-item', `⛶ ${t('menu.fullscreen')}`, () => {
+          close();
+          if (document.fullscreenElement) void document.exitFullscreen();
+          else void document.documentElement.requestFullscreen().catch(() => undefined);
+        }),
+      );
+    }
+  });
+}
+
+function openSetup(): void {
+  let count = state.players.length;
+  let life = state.settings.startLife;
+  const setups: PlayerSetup[] = Array.from({ length: MAX_PLAYERS }, (_, i) => {
+    const p = state.players[i];
+    return p ? { name: p.name, color: p.color } : defaultPlayerSetup(i, (n) => t('player.default', { n }));
+  });
+
+  openSheet(t('setup.title'), 0, (body, close) => {
+    const countRow = el('div', 'seg');
+    const lifeRow = el('div', 'seg');
+    const customLife = el('input', 'num');
+    customLife.type = 'number';
+    customLife.inputMode = 'numeric';
+    customLife.min = '1';
+    customLife.max = '999';
+    const names = el('div', 'names');
+
+    const draw = () => {
+      countRow.replaceChildren();
+      for (let n = MIN_PLAYERS; n <= MAX_PLAYERS; n++) {
+        const b = button(n === count ? 'seg-btn on' : 'seg-btn', String(n), () => {
+          count = n;
+          draw();
+        });
+        countRow.append(b);
+      }
+      lifeRow.replaceChildren();
+      const isPreset = (START_LIFE_PRESETS as readonly number[]).includes(life);
+      for (const v of START_LIFE_PRESETS) {
+        lifeRow.append(
+          button(v === life ? 'seg-btn on' : 'seg-btn', String(v), () => {
+            life = v;
+            draw();
+          }),
+        );
+      }
+      customLife.value = isPreset ? '' : String(life);
+      customLife.placeholder = t('setup.custom');
+      customLife.classList.toggle('on', !isPreset);
+      lifeRow.append(customLife);
+      names.replaceChildren();
+      for (let i = 0; i < count; i++) {
+        const row = el('div', 'name-row');
+        const input = el('input', 'text');
+        input.value = setups[i]!.name;
+        input.maxLength = 24;
+        input.addEventListener('input', () => (setups[i]!.name = input.value));
+        row.append(input, swatches(setups[i]!.color, (c) => (setups[i]!.color = c)));
+        names.append(row);
+      }
+    };
+    customLife.addEventListener('input', () => {
+      const v = Number.parseInt(customLife.value, 10);
+      if (Number.isFinite(v) && v >= 1 && v <= 999) {
+        life = v;
+        lifeRow.querySelectorAll('.seg-btn').forEach((b) => b.classList.remove('on'));
+        customLife.classList.add('on');
+      }
+    });
+    draw();
+    body.append(
+      el('h3', '', t('setup.players')),
+      countRow,
+      el('h3', '', t('setup.life')),
+      lifeRow,
+      el('h3', '', t('setup.names')),
+      names,
+      button('primary', t('setup.start'), () => {
+        close();
+        clearPending();
+        activeKey.clear();
+        commit(newGame({ playerCount: count, startLife: life }, setups.slice(0, count), now(), state));
+      }),
+    );
+  });
+}
+
+function swatches(selected: string, onPick: (c: string) => void): HTMLElement {
+  const wrap = el('div', 'swatches');
+  const draw = (sel: string) => {
+    wrap.replaceChildren();
+    for (const c of PLAYER_COLORS) {
+      const b = button(c === sel ? 'swatch on' : 'swatch', '', () => {
+        onPick(c);
+        draw(c);
+      });
+      b.style.background = c;
+      b.setAttribute('aria-label', c);
+      wrap.append(b);
+    }
+  };
+  draw(selected);
+  return wrap;
+}
+
+function openRename(playerId: string, rot: number): void {
+  const player = state.players.find((p) => p.id === playerId);
+  if (!player) return;
+  let color = player.color;
+  openSheet(t('rename.title'), rot, (body, close) => {
+    const input = el('input', 'text');
+    input.value = player.name;
+    input.maxLength = 24;
+    body.append(
+      input,
+      swatches(color, (c) => (color = c)),
+      button('primary', t('rename.save'), () => {
+        close();
+        commit(renamePlayer(state, playerId, input.value, color));
+      }),
+    );
+  });
+}
+
+function openCounters(playerId: string, rot: number): void {
+  const name = playerName(playerId);
+  openSheet(t('counters.title', { player: name }), rot, (body, close) => {
+    const draw = () => {
+      body.replaceChildren();
+      const player = state.players.find((p) => p.id === playerId)!;
+      body.append(el('h3', '', t('counters.active')));
+      const active = el('div', 'grid');
+      if (player.counters.length === 0) active.append(el('p', 'muted', t('counters.none')));
+      for (const c of player.counters) {
+        const type = findCounterType(state, c.typeId);
+        if (!type) continue;
+        active.append(
+          button('tile on', `${type.symbol} ${counterName(type)} · ${c.value}`, () => {
+            if (activeKey.get(playerId) === c.typeId) activeKey.delete(playerId);
+            commit(removeCounter(state, playerId, c.typeId, now()));
+            draw();
+          }),
+        );
+      }
+      body.append(active, el('h3', '', t('counters.available')));
+      const avail = el('div', 'grid');
+      for (const type of allCounterTypes(state)) {
+        if (player.counters.some((c) => c.typeId === type.id)) continue;
+        avail.append(
+          button('tile', `${type.symbol} ${counterName(type)}`, () => {
+            commit(addCounter(state, playerId, type.id, now()));
+            draw();
+          }),
+        );
+      }
+      body.append(avail, customForm(playerId, draw), button('primary', t('menu.close'), close));
+    };
+    draw();
+  });
+}
+
+function customForm(playerId: string, redraw: () => void): HTMLElement {
+  const box = el('details', 'custom');
+  box.append(el('summary', '', t('counters.custom')));
+  const field = (labelKey: TKey, input: HTMLInputElement) => {
+    const l = el('label', 'field');
+    l.append(el('span', '', t(labelKey)), input);
+    return l;
+  };
+  const name = el('input', 'text');
+  name.maxLength = 20;
+  const symbol = el('input', 'text short');
+  symbol.maxLength = 4;
+  const start = el('input', 'num');
+  start.type = 'number';
+  start.value = '0';
+  const lethal = el('input', 'num');
+  lethal.type = 'number';
+  const neg = el('input');
+  neg.type = 'checkbox';
+  const negLabel = el('label', 'check');
+  negLabel.append(neg, el('span', '', t('counters.customNegative')));
+  box.append(
+    field('counters.customName', name),
+    field('counters.customSymbol', symbol),
+    field('counters.customStart', start),
+    field('counters.customLethal', lethal),
+    negLabel,
+    button('primary', t('counters.customCreate'), () => {
+      const lethalVal = lethal.value.trim() === '' ? undefined : Number(lethal.value);
+      const r = defineCustomCounter(state, {
+        name: name.value,
+        symbol: symbol.value,
+        start: Number(start.value) || 0,
+        lethalAt: lethalVal,
+        allowNegative: neg.checked,
+      });
+      commit(addCounter(r.state, playerId, r.typeId, now()));
+      redraw();
+    }),
+  );
+  return box;
+}
+
+function historyText(e: HistoryEntry): string {
+  switch (e.kind) {
+    case 'value':
+      return `${playerName(e.playerId)}: ${keyLabel(e.key)} ${e.from} → ${e.to} (${fmtDelta(e.to - e.from)})`;
+    case 'counterAdd':
+      return t('history.added', { player: playerName(e.playerId), counter: keyLabel(e.typeId) });
+    case 'counterRemove':
+      return t('history.removed', { player: playerName(e.playerId), counter: keyLabel(e.typeId) });
+    case 'info':
+      return isTKey(e.textKey) ? t(e.textKey, e.params) : e.textKey;
+  }
+}
+
+function openHistory(): void {
+  openSheet(t('history.title'), 0, (body) => {
+    const draw = () => {
+      body.replaceChildren();
+      const undoBtn = button('primary', `↶ ${t('menu.undo')}`, () => {
+        commit(undo(state));
+        draw();
+      });
+      undoBtn.disabled = !canUndo(state);
+      body.append(undoBtn);
+      if (state.history.length === 0) {
+        body.append(el('p', 'muted', t('history.empty')));
+        return;
+      }
+      const list = el('ol', 'history');
+      const fmt = new Intl.DateTimeFormat(getLang(), { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      for (const e of [...state.history].reverse()) {
+        const li = el('li', e.kind === 'info' ? 'info' : '');
+        li.append(el('time', '', fmt.format(e.t)), el('span', '', historyText(e)));
+        list.append(li);
+      }
+      body.append(list);
+    };
+    draw();
+  });
+}
+
+function openTools(): void {
+  openSheet(t('tools.title'), 0, (body) => {
+    const result = el('div', 'tool-result', '–');
+    const show = (text: string, textKey: TKey, params: Record<string, string | number>) => {
+      result.textContent = text;
+      result.classList.remove('pop');
+      void result.offsetWidth; // restart animation
+      result.classList.add('pop');
+      commit(addInfo(state, textKey, params, now()));
+    };
+    const dice = el('div', 'grid');
+    for (const sides of DICE) {
+      dice.append(
+        button('tile', t('tools.die', { sides }), () => {
+          const r = rollDie(sides);
+          show(t('info.die', { sides, result: r }), 'info.die', { sides, result: r });
+        }),
+      );
+    }
+    body.append(
+      result,
+      dice,
+      button('tile wide', `🪙 ${t('tools.coin')}`, () => {
+        const side = flipCoin();
+        const label = t(side === 'heads' ? 'tools.heads' : 'tools.tails');
+        show(t('info.coin', { result: label }), 'info.coin', { result: label });
+      }),
+      button('tile wide', `👑 ${t('tools.first')}`, () => {
+        const p = state.players[pickIndex(state.players.length)]!;
+        show(t('info.first', { player: p.name }), 'info.first', { player: p.name });
+      }),
+    );
+  });
+}
+
+function toast(text: string): void {
+  const d = el('div', 'toast', text);
+  document.body.append(d);
+  setTimeout(() => d.remove(), 4000);
+}
+
+// ---------- screen wake lock ----------
+
+let wakeLock: WakeLockSentinel | null = null;
+
+function requestWakeLock(): void {
+  if (wakeLock || !('wakeLock' in navigator) || document.visibilityState !== 'visible') return;
+  navigator.wakeLock
+    .request('screen')
+    .then((s) => {
+      wakeLock = s;
+      s.addEventListener('release', () => (wakeLock = null));
+    })
+    .catch(() => undefined);
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') requestWakeLock();
+});
+
+// ---------- start ----------
+
+export function start(): void {
+  const prefs = loadPrefs(localStorage);
+  setLang(prefs.lang ?? detectLang(navigator.language));
+  state =
+    loadGame(localStorage) ??
+    newGame(
+      { playerCount: 2, startLife: 20 },
+      [0, 1].map((i) => defaultPlayerSetup(i, (n) => t('player.default', { n }))),
+      now(),
+    );
+  saveGame(localStorage, state);
+  render();
+}

@@ -1,0 +1,27 @@
+# MTG Life Counter
+
+Web-App (PWA) zum Zählen von Lebenspunkten und Zählern für Magic: The Gathering. Läuft im Browser auf Android, iPhone/iPad und PC, offline nutzbar und auf dem Home-Bildschirm installierbar.
+
+## Funktionen (Version 1)
+
+- 1–6 Spieler, Felder zum Tisch ausgerichtet; Startleben 20 / 30 / 40 oder frei
+- Leben: obere Hälfte tippen = +1, untere = −1, Halten zählt weiter; laufende Änderung wird angezeigt
+- Verlauf mit Uhrzeit; Rückgängig über mehrere Schritte (schnelle Änderungen an einem Wert zählen als ein Schritt)
+- Zähler je Spieler: Gift (besiegt bei 10), Energie, Erfahrung, Loyalität, Sturm, Schätze, Spielsteine, +1/+1-Marken, Mana W/U/B/R/G/C und eigene Zähler; Zähler-Chip antippen macht ihn zum großen Wert
+- Würfel (W4–W20), Münze, zufälliger Startspieler
+- Spielstand wird bei jeder Änderung gespeichert; Bildschirm bleibt an (sofern der Browser die Wake-Lock-API unterstützt)
+- Deutsch und Englisch
+
+## Entwicklung
+
+```bash
+npm install
+npm run dev        # Entwicklungsserver
+npm test           # Unit-Tests der Spiellogik
+npm run build      # Typprüfung + Build nach dist/
+npm run e2e        # Browserprüfung gegen laufende Vorschau (npx vite preview --port 4173)
+```
+
+Deployment: `.github/workflows/pages.yml` veröffentlicht `main` auf GitHub Pages (Pages-Quelle „GitHub Actions“).
+
+Inoffizieller Fan-Content gemäß der Fan-Content-Richtlinie von Wizards of the Coast; nicht von Wizards genehmigt oder unterstützt.

@@ -1,0 +1,72 @@
+import type { GameState } from './types';
+
+export const STORAGE_KEY = 'mtglc:game:v1';
+export const PREFS_KEY = 'mtglc:prefs:v1';
+
+export interface KeyValueStore {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+
+/** Minimal structural check so a corrupted or foreign entry never crashes the app. */
+export function isGameState(v: unknown): v is GameState {
+  if (!v || typeof v !== 'object') return false;
+  const s = v as Partial<GameState>;
+  return (
+    s.version === 1 &&
+    Array.isArray(s.players) &&
+    s.players.length >= 1 &&
+    s.players.every((p) => p && typeof p.id === 'string' && typeof p.life === 'number' && Array.isArray(p.counters)) &&
+    Array.isArray(s.history) &&
+    Array.isArray(s.customTypes) &&
+    typeof s.nextHistoryId === 'number' &&
+    !!s.settings &&
+    typeof s.settings.startLife === 'number'
+  );
+}
+
+export function loadGame(store: KeyValueStore): GameState | null {
+  try {
+    const raw = store.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    return isGameState(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Returns false if the store refused the write (e.g. storage full or disabled). */
+export function saveGame(store: KeyValueStore, state: GameState): boolean {
+  try {
+    store.setItem(STORAGE_KEY, JSON.stringify(state));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export interface Prefs {
+  lang?: 'de' | 'en';
+}
+
+export function loadPrefs(store: KeyValueStore): Prefs {
+  try {
+    const p: unknown = JSON.parse(store.getItem(PREFS_KEY) ?? '{}');
+    if (p && typeof p === 'object') {
+      const lang = (p as Prefs).lang;
+      return lang === 'de' || lang === 'en' ? { lang } : {};
+    }
+  } catch {
+    /* ignore */
+  }
+  return {};
+}
+
+export function savePrefs(store: KeyValueStore, prefs: Prefs): void {
+  try {
+    store.setItem(PREFS_KEY, JSON.stringify(prefs));
+  } catch {
+    /* ignore */
+  }
+}

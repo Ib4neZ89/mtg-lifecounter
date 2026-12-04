@@ -1,5 +1,5 @@
 import { findCounterType } from './counters';
-import { LIFE, type CounterType, type GameSettings, type GameState, type HistoryEntry, type Player, type ValueKey } from './types';
+import { LIFE, type CounterType, type GameSettings, type GameState, type HistoryEntry, type OutInfo, type Player, type ValueKey } from './types';
 
 export const MIN_PLAYERS = 1;
 export const MAX_PLAYERS = 6;
@@ -42,6 +42,7 @@ export function newGame(settings: GameSettings, setups: PlayerSetup[], now: numb
     history: [],
     nextHistoryId: 1,
     startedAt: now,
+    gameId: `g${now.toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`,
   };
 }
 
@@ -75,7 +76,8 @@ function pushHistory(state: GameState, entry: HistoryEntry): HistoryEntry[] {
  */
 export function changeValue(state: GameState, playerId: string, key: ValueKey, delta: number, now: number): GameState {
   const player = state.players.find((p) => p.id === playerId);
-  if (!player || delta === 0) return state;
+  // an eliminated player's values are frozen (also stops a running hold-to-repeat)
+  if (!player || player.out || delta === 0) return state;
   const current = getValue(player, key);
   if (current === undefined) return state;
   let next = current + delta;
@@ -84,7 +86,23 @@ export function changeValue(state: GameState, playerId: string, key: ValueKey, d
     if (type?.min !== undefined) next = Math.max(type.min, next);
   }
   if (next === current) return state;
+  const changed = applyValueChange(state, playerId, key, current, next, now);
+  return autoEliminate(changed, player, key, current, next, now);
+}
 
+/** Reaching 0 life or a counter's lethal value eliminates the player (CR 704.5a/c), unless out already or protected. */
+function autoEliminate(state: GameState, before: Player, key: ValueKey, from: number, to: number, now: number): GameState {
+  if (before.out || before.protected) return state;
+  let lethal = false;
+  if (key === LIFE) lethal = from > 0 && to <= 0;
+  else {
+    const at = findCounterType(state, key)?.lethalAt;
+    lethal = at !== undefined && from < at && to >= at;
+  }
+  return lethal ? eliminate(state, before.id, 'auto', now) : state;
+}
+
+function applyValueChange(state: GameState, playerId: string, key: ValueKey, current: number, next: number, now: number): GameState {
   const players = updatePlayer(state, playerId, (p) => setValue(p, key, next));
   const last = state.history[state.history.length - 1];
   if (last && last.kind === 'value' && last.playerId === playerId && last.key === key && now - last.lastT <= MERGE_WINDOW_MS) {
@@ -218,6 +236,120 @@ export function movePlayer(state: GameState, playerId: string, toIndex: number, 
   return { ...state, players, history: pushHistory(state, entry), nextHistoryId: state.nextHistoryId + 1 };
 }
 
+// ---------- elimination, protection, winner ----------
+
+export function isOut(p: Player): boolean {
+  return !!p.out;
+}
+
+export function alivePlayers(state: GameState): Player[] {
+  return state.players.filter((p) => !p.out);
+}
+
+export function eliminate(state: GameState, playerId: string, reason: OutInfo['reason'], now: number, by?: string): GameState {
+  const player = state.players.find((p) => p.id === playerId);
+  if (!player || player.out) return state;
+  const out: OutInfo = { at: now, reason };
+  if (by && by !== playerId) out.by = by;
+  const players = updatePlayer(state, playerId, (p) => ({ ...p, out }));
+  const entry: HistoryEntry = { kind: 'eliminate', id: state.nextHistoryId, t: now, playerId, out };
+  return { ...state, players, history: pushHistory(state, entry), nextHistoryId: state.nextHistoryId + 1 };
+}
+
+export function revive(state: GameState, playerId: string, now: number): GameState {
+  const player = state.players.find((p) => p.id === playerId);
+  if (!player?.out) return state;
+  const out = player.out;
+  const players = updatePlayer(state, playerId, (p) => {
+    const { out: _drop, ...rest } = p;
+    return rest;
+  });
+  const entry: HistoryEntry = { kind: 'revive', id: state.nextHistoryId, t: now, playerId, out };
+  return { ...state, players, history: pushHistory(state, entry), nextHistoryId: state.nextHistoryId + 1 };
+}
+
+/** Records who eliminated the player (or clears it); not part of the undo history. */
+export function setEliminator(state: GameState, playerId: string, by: string | undefined): GameState {
+  return {
+    ...state,
+    players: updatePlayer(state, playerId, (p) => {
+      if (!p.out) return p;
+      const out: OutInfo = { at: p.out.at, reason: p.out.reason };
+      if (by && by !== playerId) out.by = by;
+      return { ...p, out };
+    }),
+  };
+}
+
+export function setProtected(state: GameState, playerId: string, on: boolean): GameState {
+  return { ...state, players: updatePlayer(state, playerId, (p) => ({ ...p, protected: on })) };
+}
+
+/** Alternative win: all other remaining players are out at the same moment and share the next place. */
+export function declareWin(state: GameState, playerId: string, now: number): GameState {
+  const winner = state.players.find((p) => p.id === playerId);
+  if (!winner || winner.out) return state;
+  const others = state.players.filter((p) => p.id !== playerId && !p.out).map((p) => p.id);
+  if (others.length === 0) return state;
+  const out: OutInfo = { at: now, reason: 'altwin', by: playerId };
+  const players = state.players.map((p) => (others.includes(p.id) ? { ...p, out } : p));
+  const entry: HistoryEntry = { kind: 'declareWin', id: state.nextHistoryId, t: now, playerId, others };
+  return { ...state, players, history: pushHistory(state, entry), nextHistoryId: state.nextHistoryId + 1 };
+}
+
+/**
+ * Place of a player: alive players share place 1 when the game is over; an eliminated player's place is
+ * 1 + players still alive + players eliminated after them (simultaneous eliminations share the better place).
+ */
+export function placeOf(state: GameState, player: Player): number {
+  if (!player.out) return 1;
+  const at = player.out.at;
+  const alive = state.players.filter((p) => !p.out).length;
+  const later = state.players.filter((p) => p.out && p.out.at > at).length;
+  return 1 + alive + later;
+}
+
+export function isGameOver(state: GameState): boolean {
+  return state.players.length >= 2 && alivePlayers(state).length <= 1;
+}
+
+export interface GameResult {
+  winnerId?: string;
+  draw: boolean;
+  endedAt: number;
+  places: { playerId: string; place: number }[];
+}
+
+export function gameResult(state: GameState): GameResult | null {
+  if (!isGameOver(state)) return null;
+  const alive = alivePlayers(state);
+  const endedAt = Math.max(...state.players.map((p) => p.out?.at ?? 0));
+  const places = state.players.map((p) => ({ playerId: p.id, place: placeOf(state, p) }));
+  if (alive.length === 1) return { winnerId: alive[0]!.id, draw: false, endedAt, places };
+  return { draw: true, endedAt, places };
+}
+
+export const QUICK_REVIVE_MS = 3 * 60 * 1000;
+
+/**
+ * The quick "undo" on an eliminated player's field is offered for 3 minutes after the elimination,
+ * or until any life/counter value changes afterwards. Returns the expiry time, or undefined.
+ */
+export function quickReviveUntil(state: GameState, playerId: string, now: number): number | undefined {
+  const player = state.players.find((p) => p.id === playerId);
+  if (!player?.out) return undefined;
+  for (let i = state.history.length - 1; i >= 0; i--) {
+    const e = state.history[i]!;
+    if (e.kind === 'value') return undefined;
+    const hit = (e.kind === 'eliminate' && e.playerId === playerId) || (e.kind === 'declareWin' && e.others.includes(playerId));
+    if (hit) {
+      const until = e.t + QUICK_REVIVE_MS;
+      return now < until ? until : undefined;
+    }
+  }
+  return undefined;
+}
+
 /** Suggests a color not used by the current players. */
 export function freeColor(state: GameState): string {
   return PLAYER_COLORS.find((c) => !state.players.some((p) => p.color === c)) ?? PLAYER_COLORS[state.players.length % PLAYER_COLORS.length]!;
@@ -270,6 +402,22 @@ export function undo(state: GameState): GameState {
       players = rest;
       break;
     }
+    case 'eliminate':
+      players = updatePlayer(state, e.playerId, (p) => {
+        const { out: _drop, ...rest } = p;
+        return rest;
+      });
+      break;
+    case 'revive':
+      players = updatePlayer(state, e.playerId, (p) => ({ ...p, out: e.out }));
+      break;
+    case 'declareWin':
+      players = state.players.map((p) => {
+        if (!e.others.includes(p.id)) return p;
+        const { out: _drop, ...rest } = p;
+        return rest;
+      });
+      break;
     case 'info':
       break;
   }

@@ -324,6 +324,145 @@ button {
   pointer-events: none;
 }
 
+.panel.is-out {
+  background: color-mix(in srgb, var(--player) 20%, #161616);
+}
+
+.panel.is-out .zone {
+  pointer-events: none;
+}
+
+.panel.is-out .zone-hint,
+.panel.is-out .chips,
+.panel.is-out .value-box {
+  display: none;
+}
+
+.out-box {
+  position: absolute;
+  inset: 0;
+  justify-content: center;
+  padding: 0 6cqw;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.out-box button {
+  pointer-events: auto;
+}
+
+.out-title {
+  font-size: clamp(14px, min(9cqh, 7cqw), 30px);
+  font-weight: 800;
+  text-transform: uppercase;
+  color: #fecaca;
+}
+
+.out-place {
+  font-size: clamp(12px, min(7cqh, 5cqw), 22px);
+  font-weight: 600;
+}
+
+.out-undo {
+  min-height: 40px;
+  padding: 6px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: #fff;
+  color: #111;
+  font-weight: 700;
+}
+
+.out-by-label {
+  font-size: clamp(11px, min(5cqh, 4cqw), 16px);
+  color: var(--muted);
+}
+
+.out-by {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.by-chip {
+  min-height: 34px;
+  padding: 4px 10px;
+  border: 2px solid;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.3);
+  font-size: clamp(11px, min(5cqh, 4cqw), 16px);
+}
+
+.by-chip.on {
+  background: #fff;
+  color: #111;
+}
+
+.game-over {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 8;
+  width: min(360px, 86vw);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px;
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: 0 10px 40px rgb(0 0 0 / 0.7);
+}
+
+.game-over-title {
+  font-size: 24px;
+  font-weight: 800;
+  text-align: center;
+  margin-bottom: 4px;
+}
+
+table.stats {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+table.stats th,
+table.stats td {
+  padding: 7px 4px;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+}
+
+table.stats th:first-child,
+table.stats td.name-cell {
+  text-align: left;
+}
+
+table.stats th {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.stats-row {
+  cursor: pointer;
+}
+
+table.stats .stats-detail td {
+  text-align: left;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
 /* ---------- sheets ---------- */
 
 .overlay {

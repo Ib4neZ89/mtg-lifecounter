@@ -79,9 +79,14 @@ const shots = process.argv[3] || null;
   assert.match(await page.locator('.panel[data-player="p1"] .value-label').innerText(), /Gift/);
   for (let i = 0; i < 10; i++) await zone('p1', 'plus').click();
   assert.equal(await value('p1'), '10');
-  assert.ok(await page.locator('.panel[data-player="p1"]').evaluate((e) => e.classList.contains('is-defeated')));
-  ok('Zähler: Gift hinzugefügt, als Hauptwert gewählt, bei 10 „besiegt“');
-  await shot('02-gift-besiegt');
+  assert.ok(await page.locator('.panel[data-player="p1"]').evaluate((e) => e.classList.contains('is-out')));
+  assert.match(await page.locator('.game-over').innerText(), /Spieler 2 gewinnt/);
+  ok('Zähler: Gift hinzugefügt, als Hauptwert gewählt, bei 10 automatisch ausgeschieden, Spielende angezeigt');
+  await shot('02-gift-ausgeschieden');
+  await page.locator('.game-over').getByRole('button', { name: /Rückgängig/ }).click();
+  assert.equal(await page.locator('.game-over').count(), 0);
+  assert.ok(await page.locator('.panel[data-player="p1"]').evaluate((e) => !e.classList.contains('is-out') && e.classList.contains('is-defeated')));
+  ok('Rückgängig auf der Siegerkarte: Spieler zurück, Spiel läuft weiter');
   await page.locator('.panel[data-player="p1"] .chip[data-key="life"]').click();
   assert.equal(await value('p1'), '20');
 
@@ -194,6 +199,107 @@ const shots = process.argv[3] || null;
   await page.getByRole('button', { name: /Löschen/ }).click();
   assert.equal(await page.locator('.panel').count(), 2);
   ok('Namensschild halten → Löschen');
+
+  // ---- elimination, protection, declared win, statistics ----
+  await page.evaluate(() => localStorage.removeItem('mtglc:stats:v1'));
+  await page.locator('.hub').click();
+  await page.getByRole('button', { name: /Neues Spiel/ }).click();
+  await page.locator('.overlay .seg').nth(0).getByRole('button', { name: '3', exact: true }).click();
+  await page.locator('.overlay .seg').nth(1).getByRole('button', { name: '20', exact: true }).click();
+  const nameInputs = page.locator('.overlay .names input');
+  await nameInputs.nth(0).fill('Anna');
+  await nameInputs.nth(1).fill('Ben');
+  await nameInputs.nth(2).fill('Cem');
+  await page.getByRole('button', { name: /Spiel starten/ }).click();
+  const hold = async (p, ms) => {
+    const b = await zone(p, 'minus').boundingBox();
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(ms);
+    await page.mouse.up();
+  };
+  const longPressName = async (p) => {
+    const b = await page.locator(`.panel[data-player="${p}"] .name`).boundingBox();
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(700);
+    await page.mouse.up();
+  };
+  const isOut = (p) => page.locator(`.panel[data-player="${p}"]`).evaluate((e) => e.classList.contains('is-out'));
+
+  // protection: Anna does not go out at 0
+  await longPressName('p1');
+  await page.getByRole('button', { name: /Schutz einschalten/ }).click();
+  assert.match(await page.locator('.panel[data-player="p1"] .name').innerText(), /🛡/);
+  await hold('p1', 3200);
+  assert.ok(Number(await value('p1')) <= 0, 'life should be at or below 0');
+  assert.equal(await isOut('p1'), false);
+  ok('Schutz: Spieler bleibt bei 0 Leben im Spiel');
+  await longPressName('p1');
+  await page.getByRole('button', { name: /Schutz ausschalten/ }).click();
+  await page.locator('.hub').click();
+  await page.getByRole('button', { name: /Rückgängig/ }).click();
+  await page.locator('.overlay .icon-btn').click();
+  assert.equal(await value('p1'), '20');
+
+  // automatic elimination at 0, quick undo on the field, then out again with eliminator
+  await hold('p3', 3200);
+  assert.equal(await isOut('p3'), true);
+  assert.equal(await page.locator('.panel[data-player="p3"] .value').evaluate((e) => e.textContent), '0', 'life frozen at 0 after elimination');
+  assert.ok(await page.locator('.panel[data-player="p3"] .out-undo').isVisible());
+  assert.match(await page.locator('.panel[data-player="p3"] .out-place').innerText(), /Platz 3/);
+  await shot('09-ausgeschieden');
+  await page.locator('.panel[data-player="p3"] .out-undo').click();
+  assert.equal(await isOut('p3'), false);
+  ok('Automatisch ausgeschieden bei 0, Rückgängig-Knopf im Feld holt zurück');
+  await longPressName('p3');
+  await page.getByRole('button', { name: /Aufgeben/ }).click();
+  assert.equal(await isOut('p3'), true);
+  await page.locator('.panel[data-player="p3"] .by-chip', { hasText: 'Ben' }).click();
+  // quick undo disappears after another life change
+  await zone('p1', 'minus').click();
+  assert.equal(await page.locator('.panel[data-player="p3"] .out-undo').isVisible(), false);
+  ok('Aufgeben über Namensschild, Besieger gewählt, Rückgängig-Knopf verschwindet nach nächster Änderung');
+
+  // revive via menu, then concede again
+  await page.locator('.hub').click();
+  await page.getByRole('button', { name: /Spieler zurückholen/ }).click();
+  await page.locator('.overlay .tile', { hasText: 'Cem' }).click();
+  assert.equal(await isOut('p3'), false);
+  ok('Spieler zurückholen über das Menü');
+  await longPressName('p3');
+  await page.getByRole('button', { name: /Aufgeben/ }).click();
+  await page.locator('.panel[data-player="p3"] .by-chip', { hasText: 'Ben' }).click();
+
+  // Ben declares a win -> game over, stats recorded
+  await longPressName('p2');
+  await page.getByRole('button', { name: /Sieg erklären/ }).click();
+  assert.match(await page.locator('.game-over').innerText(), /Ben gewinnt/);
+  await shot('10-sieger');
+  await page.locator('.game-over').getByRole('button', { name: /Statistik/ }).click();
+  const rowText = async (n) => page.locator('table.stats tr.stats-row', { hasText: n }).innerText();
+  assert.match(await rowText('Ben'), /Ben\s+1\s+1\s+0\s+0\s+100 %\s+1,0/);
+  assert.match(await rowText('Anna'), /Anna\s+1\s+0\s+1\s+0\s+0 %\s+2,0/);
+  assert.match(await rowText('Cem'), /Cem\s+1\s+0\s+1\s+0\s+0 %\s+3,0/);
+  await page.locator('table.stats tr.stats-row', { hasText: 'Ben' }).click();
+  assert.match(await page.locator('.stats-detail').innerText(), /Hat besiegt: Anna 1×, Cem 1×/);
+  assert.match(await page.locator('.history li').first().innerText(), /1\. Ben · 2\. Anna · 3\. Cem/);
+  await shot('11-statistik');
+  ok('Sieg erklären → Spielende; Statistik: Siege/Niederlagen/Quote/Ø Platz, Besiegte, letzte Spiele');
+
+  // export produces a file with the game
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /Exportieren/ }).click()]);
+  const fs = require('node:fs');
+  const exported = JSON.parse(fs.readFileSync(await download.path(), 'utf8'));
+  assert.equal(exported.games.length, 1);
+  ok('Export: JSON-Datei mit dem Spiel');
+  await page.locator('.overlay .icon-btn').click();
+
+  // restart: game-over card gone, stats keep the finished game
+  await page.locator('.game-over').getByRole('button', { name: /Neustart/ }).click();
+  assert.equal(await page.locator('.game-over').count(), 0);
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('mtglc:stats:v1')).games.length), 1);
+  ok('Neustart nach Spielende, Statistik bleibt erhalten');
 
   // layouts via setup
   for (const [n, life] of [

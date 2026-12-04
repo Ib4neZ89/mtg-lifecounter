@@ -25,6 +25,18 @@ export interface Player {
   life: number;
   /** Values of the counters the player has added, in display order. */
   counters: { typeId: string; value: number }[];
+  /** An effect like "you can't lose the game" is active: no automatic elimination. */
+  protected?: boolean;
+  /** Set when the player is out of the game. */
+  out?: OutInfo;
+}
+
+export interface OutInfo {
+  at: number;
+  /** auto = reached 0 life or a lethal counter; manual = conceded/eliminated by hand; altwin = another player declared a win. */
+  reason: 'auto' | 'manual' | 'altwin';
+  /** Player id of the eliminator, if known. */
+  by?: string;
 }
 
 export type HistoryEntry =
@@ -44,6 +56,9 @@ export type HistoryEntry =
   | { kind: 'playerAdd'; id: number; t: number; playerId: string; name: string }
   | { kind: 'playerRemove'; id: number; t: number; playerId: string; name: string; index: number; player: Player }
   | { kind: 'playerMove'; id: number; t: number; playerId: string; from: number; to: number }
+  | { kind: 'eliminate'; id: number; t: number; playerId: string; out: OutInfo }
+  | { kind: 'revive'; id: number; t: number; playerId: string; out: OutInfo }
+  | { kind: 'declareWin'; id: number; t: number; playerId: string; others: string[] }
   | { kind: 'info'; id: number; t: number; textKey: string; params: Record<string, string | number> };
 
 export interface GameSettings {
@@ -59,4 +74,6 @@ export interface GameState {
   history: HistoryEntry[];
   nextHistoryId: number;
   startedAt: number;
+  /** Identifies the game in the statistics. */
+  gameId?: string;
 }

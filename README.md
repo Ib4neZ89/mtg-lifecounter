@@ -8,6 +8,8 @@ Web-App (PWA) zum Zählen von Lebenspunkten und Zählern für Magic: The Gatheri
 - Leben: obere Hälfte tippen = +1, untere = −1, Halten zählt weiter; laufende Änderung wird angezeigt
 - Verlauf mit Uhrzeit; Rückgängig über mehrere Schritte (schnelle Änderungen an einem Wert zählen als ein Schritt)
 - Zähler je Spieler: Gift (besiegt bei 10), Energie, Erfahrung, Loyalität, Sturm, Schätze, Spielsteine, +1/+1-Marken, Mana W/U/B/R/G/C und eigene Zähler; Zähler-Chip antippen macht ihn zum großen Wert
+- Ausscheiden: automatisch bei 0 Leben oder 10 Gift (Regel 704.5a/c), außer „🛡 Schutz“ ist eingeschaltet (z. B. „Du kannst das Spiel nicht verlieren“); Rückgängig-Knopf im Feld für 3 Minuten bzw. bis zur nächsten Zähleränderung; Aufgeben, Sieg erklären und Zurückholen über das Namensschild bzw. ☰
+- Statistik (☰ → Statistik): Siege, Niederlagen, Unentschieden, Siegquote, Platzierungen, Ø Platz, wer wen besiegt hat, letzte Spiele mit Dauer; filterbar nach Spielerzahl; Spieler werden am Namen erkannt; gespeichert auf dem Gerät, Export/Import als JSON-Datei
 - Würfel (W4–W20), Münze, zufälliger Startspieler
 - Spielstand wird bei jeder Änderung gespeichert; Bildschirm bleibt an (sofern der Browser die Wake-Lock-API unterstützt)
 - Deutsch und Englisch

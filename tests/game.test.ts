@@ -112,7 +112,7 @@ describe('counters', () => {
     let g = game();
     g = addCounter(g, 'p1', 'energy', T0);
     g = addCounter(g, 'p1', 'energy', T0);
-    expect(g.players[0]!.counters).toEqual([{ typeId: 'energy', value: 0 }]);
+    expect(g.players[0]!.counters.map(({ typeId, value }) => ({ typeId, value }))).toEqual([{ typeId: 'energy', value: 0 }]);
   });
 
   it('rejects unknown counter types', () => {
@@ -171,7 +171,7 @@ describe('undo', () => {
     g = removeCounter(g, 'p1', 'poison', T0 + 3);
     expect(g.players[0]!.counters.map((c) => c.typeId)).toEqual(['energy']);
     g = undo(g);
-    expect(g.players[0]!.counters).toEqual([
+    expect(g.players[0]!.counters.map(({ typeId, value }) => ({ typeId, value }))).toEqual([
       { typeId: 'poison', value: 4 },
       { typeId: 'energy', value: 0 },
     ]);

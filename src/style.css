@@ -463,6 +463,124 @@ table.stats .stats-detail td {
   line-height: 1.5;
 }
 
+:root {
+  --mana-W: #f3ecd2;
+  --mana-U: #2f7fd1;
+  --mana-B: #1a1a1a;
+  --mana-R: #d23a2a;
+  --mana-G: #2e8b45;
+  --mana-C: #8a8f98;
+}
+
+.dots {
+  display: inline-flex;
+  gap: 3px;
+  margin-right: 8px;
+  vertical-align: middle;
+}
+
+.dot {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid rgb(255 255 255 / 0.5);
+  vertical-align: middle;
+}
+
+.mana-W { background: var(--mana-W); }
+.mana-U { background: var(--mana-U); }
+.mana-B { background: var(--mana-B); }
+.mana-R { background: var(--mana-R); }
+.mana-G { background: var(--mana-G); }
+.mana-C { background: var(--mana-C); }
+
+.seg-btn .dot {
+  margin-right: 6px;
+}
+
+.token-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.token-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.token-add {
+  flex: 1;
+  display: flex;
+  align-items: center;
+}
+
+.token-extra {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.icon-btn.small {
+  width: 40px;
+  height: 40px;
+  font-size: 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.custom .token-row {
+  margin-top: 6px;
+}
+
+.small {
+  font-size: 12px;
+}
+
+.stat-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.stepper .seg-btn {
+  flex: 0 0 44px;
+}
+
+.step-val {
+  min-width: 2ch;
+  text-align: center;
+  font-size: 22px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.slash {
+  font-size: 22px;
+  color: var(--muted);
+}
+
+.name-sugg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.name-sugg .by-chip {
+  border-color: var(--line);
+}
+
 /* ---------- sheets ---------- */
 
 .overlay {
@@ -586,6 +704,11 @@ table.stats .stats-detail td {
 .tile.on {
   background: #1e3a8a;
   border-color: var(--accent);
+}
+
+.grid .tile {
+  overflow-wrap: anywhere;
+  hyphens: auto;
 }
 
 .grid {

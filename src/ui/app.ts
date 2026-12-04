@@ -8,6 +8,8 @@ import {
   declareWin,
   defaultPlayerSetup,
   defineCustomCounter,
+  addToken,
+  dueTokenMemories,
   eliminate,
   freeColor,
   gameResult,
@@ -34,6 +36,24 @@ import {
 } from '../model/game';
 import { DICE, flipCoin, pickIndex, rollDie } from '../model/random';
 import { loadGame, loadPrefs, saveGame, savePrefs } from '../model/storage';
+import {
+  ABILITIES,
+  BUILTIN_TOKENS,
+  displayName,
+  emptyTokenStore,
+  forgetToken,
+  knownTokens,
+  loadTokenStore,
+  MANA_COLORS,
+  rememberToken,
+  saveTokenStore,
+  statsLabel,
+  suggestNames,
+  type ManaColor,
+  type TokenDef,
+  type TokenStore,
+  type TokenWords,
+} from '../model/tokens';
 import { computeStats, emptyStats, loadStats, mergeStats, parseStats, saveStats, syncGame, type StatsStore } from '../model/stats';
 import { LIFE, type CounterType, type GameState, type HistoryEntry, type Player, type ValueKey } from '../model/types';
 import { detectLang, getLang, isTKey, setLang, t, type Lang, type TKey } from '../i18n';
@@ -60,6 +80,8 @@ let stats: StatsStore = emptyStats();
 /** Game id whose game-over card the user closed. */
 let overDismissed: string | undefined;
 let refreshTimer = 0;
+let tokenStore: TokenStore = emptyTokenStore();
+const words: TokenWords = { tr: (k) => (isTKey(k) ? t(k) : k) };
 
 const root = document.getElementById('app')!;
 
@@ -80,6 +102,7 @@ function button(cls: string, text: string, onClick: () => void): HTMLButtonEleme
 }
 
 function counterName(type: CounterType): string {
+  if (type.token) return displayName(type.token, words);
   if (type.nameKey && isTKey(type.nameKey)) return t(type.nameKey);
   return type.name ?? type.id;
 }
@@ -114,6 +137,7 @@ function now(): number {
 function commit(next: GameState): void {
   if (next === state) return;
   state = next;
+  rememberDueTokens();
   const synced = syncGame(stats, state);
   if (synced !== stats) {
     stats = synced;
@@ -124,6 +148,15 @@ function commit(next: GameState): void {
     toast(t('storage.failed'));
   }
   render();
+}
+
+/** Counts tokens as used (5 min on the table or at game end) and moves them up in the suggestions. */
+function rememberDueTokens(): void {
+  const r = dueTokenMemories(state, now());
+  if (r.defs.length === 0) return;
+  state = r.state;
+  for (const d of r.defs) tokenStore = rememberToken(tokenStore, d, now());
+  saveTokenStore(localStorage, tokenStore);
 }
 
 function applyDelta(playerId: string, key: ValueKey, delta: number): void {
@@ -274,7 +307,7 @@ function buildPanel(player: Player, rot: number): HTMLElement {
   for (const c of player.counters) {
     const type = findCounterType(state, c.typeId);
     if (!type || c.typeId === key) continue;
-    chips.append(chip(player.id, c.typeId, type.symbol));
+    chips.append(chip(player.id, c.typeId, type.token ? tokenChipLabel(type.token) : type.symbol));
   }
   const add = button('chip chip-add', '＋', () => openCounters(player.id, rot));
   add.setAttribute('aria-label', t('counters.available'));
@@ -452,6 +485,15 @@ function startMove(playerId: string): void {
   layer.addEventListener('pointercancel', () => finish(false));
 }
 
+/** Short chip label: "1/1 Vamp" for creatures, "Scha" style abbreviation for artifacts. */
+function tokenChipLabel(def: TokenDef): string {
+  const name = displayName(def, words);
+  const type = def.typeKey ? t(def.typeKey as TKey) : def.type?.trim();
+  const full = def.name?.trim() || type || name;
+  const short = full.length <= 8 ? full : `${full.slice(0, 7)}.`;
+  return def.kind === 'creature' ? `${statsLabel(def)} ${short}` : short;
+}
+
 function chip(playerId: string, key: ValueKey, symbol: string): HTMLButtonElement {
   const b = button('chip', '', () => {
     activeKey.set(playerId, key);
@@ -485,8 +527,8 @@ function updateValues(): void {
     panel.querySelectorAll<HTMLElement>('.chip[data-key]').forEach((c) => {
       const k = c.dataset.key!;
       const val = getValue(player, k);
-      c.querySelector('.chip-val')!.textContent = val === undefined ? '' : String(val);
       const type = k === LIFE ? undefined : findCounterType(state, k);
+      c.querySelector('.chip-val')!.textContent = val === undefined ? '' : type?.token ? `×${val}` : String(val);
       c.classList.toggle('lethal', type?.lethalAt !== undefined && val !== undefined && val >= type.lethalAt);
     });
   }
@@ -749,6 +791,7 @@ function openCounters(playerId: string, rot: number): void {
     const draw = () => {
       body.replaceChildren();
       const player = state.players.find((p) => p.id === playerId)!;
+      body.append(tokenSection(playerId, rot, close));
       body.append(el('h3', '', t('counters.active')));
       const active = el('div', 'grid');
       if (player.counters.length === 0) active.append(el('p', 'muted', t('counters.none')));
@@ -775,6 +818,175 @@ function openCounters(playerId: string, rot: number): void {
         );
       }
       body.append(avail, customForm(playerId, draw), button('primary', t('menu.close'), close));
+    };
+    draw();
+  });
+}
+
+function colorDots(def: TokenDef): HTMLElement {
+  const d = el('span', 'dots');
+  const cs = def.colors.length ? def.colors : ['C'];
+  for (const c of cs) d.append(el('span', `dot mana-${c}`));
+  return d;
+}
+
+function tokenTile(playerId: string, def: TokenDef, onAdd: () => void, extra?: HTMLElement): HTMLElement {
+  const row = el('div', 'token-row');
+  const add = button('tile token-add', '', () => {
+    commit(addToken(state, playerId, def, now()).state);
+    onAdd();
+  });
+  add.append(colorDots(def), el('span', '', displayName(def, words)));
+  row.append(add);
+  if (extra) row.append(extra);
+  return row;
+}
+
+function tokenSection(playerId: string, rot: number, close: () => void): HTMLElement {
+  const box = el('div', 'token-section');
+  box.append(el('h3', '', `◆ ${t('tokens.title')} · ${t('tokens.suggestions')}`));
+  const known = knownTokens(tokenStore);
+  const edit = (def: TokenDef) => {
+    const b = button('icon-btn small', '✎', () => {
+      close();
+      openTokenEditor(playerId, rot, def);
+    });
+    b.setAttribute('aria-label', t('tokens.customize'));
+    return b;
+  };
+  for (const k of known.slice(0, 4)) box.append(tokenTile(playerId, k.def, close, edit(k.def)));
+  const all = el('details', 'custom');
+  all.append(el('summary', '', t('tokens.all', { n: known.length })));
+  for (const k of known.slice(4)) {
+    const extra = el('span', 'token-extra');
+    if (k.uses) extra.append(el('span', 'muted small', t('tokens.used', { n: k.uses })));
+    extra.append(edit(k.def));
+    if (!k.builtin) {
+      const del = button('icon-btn small', '🗑', () => {
+        tokenStore = forgetToken(tokenStore, k.key);
+        saveTokenStore(localStorage, tokenStore);
+        close();
+        openCounters(playerId, rot);
+      });
+      del.setAttribute('aria-label', t('tokens.forget'));
+      extra.append(del);
+    }
+    all.append(tokenTile(playerId, k.def, close, extra));
+  }
+  box.append(
+    all,
+    button('menu-item', `✎ ${t('tokens.new')}`, () => {
+      close();
+      openTokenEditor(playerId, rot);
+    }),
+    el('p', 'muted small', t('tokens.note')),
+  );
+  return box;
+}
+
+/** Editor for a new token; a preset can be the starting point (the preset itself stays unchanged). */
+function openTokenEditor(playerId: string, rot: number, base?: TokenDef): void {
+  const def: TokenDef = base
+    ? { ...base, colors: [...base.colors], abilities: [...base.abilities] }
+    : { kind: 'creature', colors: [], power: 1, toughness: 1, abilities: [] };
+  // a customized preset gets its own name only if the user types one
+  delete def.name;
+  // built-in type keys become editable text
+  if (def.typeKey) {
+    def.type = t(def.typeKey as TKey);
+    delete def.typeKey;
+  }
+  openSheet(t('tokens.editor', { player: playerName(playerId) }), rot, (body, close) => {
+    const nameInput = el('input', 'text');
+    nameInput.maxLength = 40;
+    const sugg = el('div', 'name-sugg');
+    const updateNames = () => {
+      const list = suggestNames({ ...def, name: undefined }, words);
+      nameInput.placeholder = list[0] ?? '';
+      sugg.replaceChildren(el('span', 'muted small', t('tokens.nameSuggestions')));
+      for (const n of list) sugg.append(button('by-chip', n, () => (nameInput.value = n)));
+    };
+    const statRow = el('div', 'stat-row');
+    const draw = () => {
+      body.replaceChildren();
+      const kind = el('div', 'seg');
+      for (const k of ['creature', 'artifact'] as const) {
+        kind.append(
+          button(def.kind === k ? 'seg-btn on' : 'seg-btn', t(`tokenKind.${k}`), () => {
+            def.kind = k;
+            draw();
+          }),
+        );
+      }
+      const colors = el('div', 'seg');
+      for (const c of MANA_COLORS) {
+        const b = button(def.colors.includes(c) ? 'seg-btn on' : 'seg-btn', '', () => {
+          def.colors = def.colors.includes(c) ? def.colors.filter((x) => x !== c) : [...def.colors, c as ManaColor];
+          draw();
+        });
+        b.append(el('span', `dot mana-${c}`), el('span', '', t(`color.${c}` as TKey)));
+        colors.append(b);
+      }
+      body.append(el('h3', '', t('tokens.kind')), kind, el('h3', '', t('tokens.colors')), colors);
+      if (def.kind === 'creature') {
+        statRow.replaceChildren();
+        const stepper = (get: () => number, set: (v: number) => void) => {
+          const w = el('div', 'stepper');
+          const val = el('span', 'step-val', String(get()));
+          w.append(
+            button('seg-btn', '−', () => {
+              set(Math.max(0, get() - 1));
+              draw();
+            }),
+            val,
+            button('seg-btn', '+', () => {
+              set(Math.min(99, get() + 1));
+              draw();
+            }),
+          );
+          return w;
+        };
+        statRow.append(
+          stepper(() => def.power ?? 1, (v) => (def.power = v)),
+          el('span', 'slash', '/'),
+          stepper(() => def.toughness ?? 1, (v) => (def.toughness = v)),
+        );
+        const abil = el('div', 'grid');
+        for (const a of ABILITIES) {
+          abil.append(
+            button(def.abilities.includes(a) ? 'tile on' : 'tile', t(`ability.${a}` as TKey), () => {
+              def.abilities = def.abilities.includes(a) ? def.abilities.filter((x) => x !== a) : [...def.abilities, a];
+              draw();
+            }),
+          );
+        }
+        body.append(el('h3', '', t('tokens.stats')), statRow, el('h3', '', t('tokens.abilities')), abil);
+      }
+      const typeInput = el('input', 'text');
+      typeInput.maxLength = 30;
+      typeInput.value = def.type ?? '';
+      typeInput.setAttribute('list', 'token-types');
+      const dl = el('datalist');
+      dl.id = 'token-types';
+      for (const b of BUILTIN_TOKENS) if (b.def.kind === def.kind && b.def.typeKey) dl.append(Object.assign(el('option'), { value: t(b.def.typeKey as TKey) }));
+      typeInput.addEventListener('input', () => {
+        def.type = typeInput.value;
+        updateNames();
+      });
+      nameInput.placeholder = '';
+      body.append(el('h3', '', t('tokens.type')), typeInput, dl, el('h3', '', `${t('tokens.name')} · ${t('tokens.nameHint')}`), nameInput, sugg);
+      updateNames();
+      body.append(
+        button('primary', t('tokens.add'), () => {
+          const final: TokenDef = { ...def };
+          if (nameInput.value.trim()) final.name = nameInput.value.trim();
+          close();
+          const r = addToken(state, playerId, final, now());
+          commit(r.state);
+          activeKey.set(playerId, r.typeId);
+          render();
+        }),
+      );
     };
     draw();
   });
@@ -1078,6 +1290,13 @@ document.addEventListener('visibilitychange', () => {
 export function start(): void {
   const prefs = loadPrefs(localStorage);
   stats = loadStats(localStorage);
+  tokenStore = loadTokenStore(localStorage);
+  // tokens count as used after 5 minutes on the table
+  window.setInterval(() => {
+    const before = state;
+    rememberDueTokens();
+    if (state !== before) saveGame(localStorage, state);
+  }, 30_000);
   setLang(prefs.lang ?? detectLang(navigator.language));
   state =
     loadGame(localStorage) ??

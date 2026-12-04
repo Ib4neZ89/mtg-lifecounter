@@ -1,4 +1,6 @@
 /** Key of a tracked value on a player: 'life' or the id of a counter type. */
+import type { TokenDef } from './tokens';
+
 export type ValueKey = string;
 
 export const LIFE: ValueKey = 'life';
@@ -16,6 +18,10 @@ export interface CounterType {
   /** Reaching this value marks the player as defeated (e.g. poison 10). */
   lethalAt?: number;
   custom?: boolean;
+  /** Set for token groups: the token definition; the counter value is the number of tokens. */
+  token?: TokenDef;
+  /** Not offered in the counter catalogue any more (kept so old saved games still work). */
+  hidden?: boolean;
 }
 
 export interface Player {
@@ -24,7 +30,7 @@ export interface Player {
   color: string;
   life: number;
   /** Values of the counters the player has added, in display order. */
-  counters: { typeId: string; value: number }[];
+  counters: { typeId: string; value: number; since?: number }[];
   /** An effect like "you can't lose the game" is active: no automatic elimination. */
   protected?: boolean;
   /** Set when the player is out of the game. */
@@ -76,4 +82,6 @@ export interface GameState {
   startedAt: number;
   /** Identifies the game in the statistics. */
   gameId?: string;
+  /** Token definitions already counted as used in this game (see dueTokenMemories). */
+  rememberedTokens?: string[];
 }

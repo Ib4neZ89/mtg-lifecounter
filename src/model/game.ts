@@ -1,4 +1,5 @@
 import { findCounterType } from './counters';
+import { cleanDef, TOKEN_REMEMBER_MS, tokenKey, type TokenDef } from './tokens';
 import { LIFE, type CounterType, type GameSettings, type GameState, type HistoryEntry, type OutInfo, type Player, type ValueKey } from './types';
 
 export const MIN_PLAYERS = 1;
@@ -122,7 +123,7 @@ export function addCounter(state: GameState, playerId: string, typeId: string, n
   const type = findCounterType(state, typeId);
   if (!player || !type || player.counters.some((c) => c.typeId === typeId)) return state;
   const index = player.counters.length;
-  const players = updatePlayer(state, playerId, (p) => ({ ...p, counters: [...p.counters, { typeId, value: type.start }] }));
+  const players = updatePlayer(state, playerId, (p) => ({ ...p, counters: [...p.counters, { typeId, value: type.start, since: now }] }));
   const entry: HistoryEntry = { kind: 'counterAdd', id: state.nextHistoryId, t: now, playerId, typeId, index, value: type.start };
   return { ...state, players, history: pushHistory(state, entry), nextHistoryId: state.nextHistoryId + 1 };
 }
@@ -348,6 +349,54 @@ export function quickReviveUntil(state: GameState, playerId: string, now: number
     }
   }
   return undefined;
+}
+
+// ---------- tokens ----------
+
+/** Returns the counter type for a token definition, creating it if needed (same definition = same type). */
+export function defineTokenType(state: GameState, def: TokenDef): { state: GameState; typeId: string } {
+  const clean = cleanDef(def);
+  const key = tokenKey(clean);
+  const existing = state.customTypes.find((c) => c.token && tokenKey(c.token) === key);
+  if (existing) return { state, typeId: existing.id };
+  let n = 1;
+  while (state.customTypes.some((c) => c.id === `tok${n}`)) n++;
+  const type: CounterType = { id: `tok${n}`, symbol: '◆', start: 1, min: 0, custom: true, token: clean };
+  return { state: { ...state, customTypes: [...state.customTypes, type] }, typeId: type.id };
+}
+
+/** Adds a token group with one token to the player (or +1 if the player already has this token). */
+export function addToken(state: GameState, playerId: string, def: TokenDef, now: number): { state: GameState; typeId: string } {
+  const r = defineTokenType(state, def);
+  const player = r.state.players.find((p) => p.id === playerId);
+  if (!player) return { state, typeId: r.typeId };
+  if (player.counters.some((c) => c.typeId === r.typeId)) return { state: changeValue(r.state, playerId, r.typeId, 1, now), typeId: r.typeId };
+  return { state: addCounter(r.state, playerId, r.typeId, now), typeId: r.typeId };
+}
+
+/**
+ * Token definitions that count as "used" now: on the table for TOKEN_REMEMBER_MS, or still there when the game ends.
+ * Each definition is counted at most once per game; the returned state remembers which ones were counted.
+ */
+export function dueTokenMemories(state: GameState, now: number): { state: GameState; defs: TokenDef[] } {
+  const done = new Set(state.rememberedTokens ?? []);
+  const over = isGameOver(state);
+  const defs: TokenDef[] = [];
+  for (const p of state.players) {
+    for (const c of p.counters) {
+      const type = findCounterType(state, c.typeId);
+      if (!type?.token) continue;
+      const key = tokenKey(type.token);
+      if (done.has(key)) continue;
+      const since = c.since ?? state.startedAt;
+      if (over || now - since >= TOKEN_REMEMBER_MS) {
+        done.add(key);
+        defs.push(type.token);
+      }
+    }
+  }
+  if (defs.length === 0) return { state, defs };
+  return { state: { ...state, rememberedTokens: [...done] }, defs };
 }
 
 /** Suggests a color not used by the current players. */

@@ -7,8 +7,9 @@ export const BUILTIN_COUNTERS: readonly CounterType[] = [
   { id: 'experience', nameKey: 'counter.experience', symbol: '★', start: 0, min: 0 },
   { id: 'loyalty', nameKey: 'counter.loyalty', symbol: '🛡', start: 0, min: 0 },
   { id: 'storm', nameKey: 'counter.storm', symbol: '🌪', start: 0, min: 0 },
-  { id: 'treasure', nameKey: 'counter.treasure', symbol: '💰', start: 0, min: 0 },
-  { id: 'tokens', nameKey: 'counter.tokens', symbol: '◆', start: 0, min: 0 },
+  // replaced by real tokens (Schatz, Spielsteine); kept hidden for games saved earlier
+  { id: 'treasure', nameKey: 'counter.treasure', symbol: '💰', start: 0, min: 0, hidden: true },
+  { id: 'tokens', nameKey: 'counter.tokens', symbol: '◆', start: 0, min: 0, hidden: true },
   { id: 'plus1', nameKey: 'counter.plus1', symbol: '+1', start: 0, min: 0 },
   { id: 'manaW', nameKey: 'counter.manaW', symbol: 'W', start: 0, min: 0 },
   { id: 'manaU', nameKey: 'counter.manaU', symbol: 'U', start: 0, min: 0 },
@@ -22,6 +23,7 @@ export function findCounterType(state: GameState, typeId: string): CounterType |
   return BUILTIN_COUNTERS.find((c) => c.id === typeId) ?? state.customTypes.find((c) => c.id === typeId);
 }
 
+/** Counter types offered in the counter catalogue (no hidden ones, no token groups). */
 export function allCounterTypes(state: GameState): CounterType[] {
-  return [...BUILTIN_COUNTERS, ...state.customTypes];
+  return [...BUILTIN_COUNTERS, ...state.customTypes].filter((c) => !c.hidden && !c.token);
 }

@@ -54,6 +54,7 @@ import {
   type TokenStore,
   type TokenWords,
 } from '../model/tokens';
+import { featureColor, type CustomColor, type FeatureColor } from '../model/colors';
 import { computeStats, emptyStats, loadStats, mergeStats, parseStats, saveStats, syncGame, type StatsStore } from '../model/stats';
 import { LIFE, type CounterType, type GameState, type HistoryEntry, type Player, type ValueKey } from '../model/types';
 import { detectLang, getLang, isTKey, setLang, t, type Lang, type TKey } from '../i18n';
@@ -293,6 +294,10 @@ function buildPanel(player: Player, rot: number): HTMLElement {
 
   const center = el('div', 'value-box');
   const label = el('div', 'value-label', key === LIFE ? '' : `${findCounterType(state, key)?.symbol ?? ''} ${keyLabel(key)}`);
+  if (key !== LIFE) {
+    label.classList.add('pill');
+    paint(label, featureColor(findCounterType(state, key)));
+  }
   const value = el('div', 'value');
   value.dataset.value = key;
   const delta = el('div', 'delta');
@@ -311,7 +316,8 @@ function buildPanel(player: Player, rot: number): HTMLElement {
   }
   const add = button('chip chip-add', '＋', () => openCounters(player.id, rot));
   add.setAttribute('aria-label', t('counters.available'));
-  chips.append(add);
+  // first in the row so it stays reachable when the row scrolls
+  chips.prepend(add);
 
   panel.append(plus, minus, head, center, chips);
   if (player.out) panel.append(outBox(player));
@@ -485,6 +491,24 @@ function startMove(playerId: string): void {
   layer.addEventListener('pointercancel', () => finish(false));
 }
 
+/** Paints an element in a feature colour (player colour = no override). */
+function paint(e: HTMLElement, fc: FeatureColor): void {
+  e.classList.remove('fc', 'light');
+  e.style.removeProperty('--fc-bg');
+  if (fc.kind === 'player') return;
+  let bg: string;
+  if (fc.kind === 'grey') bg = 'var(--mana-C)';
+  else if (fc.kind === 'death') bg = 'var(--death)';
+  else if (fc.colors.length === 1) bg = `var(--mana-${fc.colors[0]})`;
+  else {
+    const step = 100 / fc.colors.length;
+    bg = `linear-gradient(90deg, ${fc.colors.map((c, i) => `var(--mana-${c}) ${i * step}% ${(i + 1) * step}%`).join(', ')})`;
+  }
+  e.classList.add('fc');
+  if (fc.kind === 'mana' && fc.colors.length === 1 && fc.colors[0] === 'W') e.classList.add('light');
+  e.style.setProperty('--fc-bg', bg);
+}
+
 /** Short chip label: "1/1 Vamp" for creatures, "Scha" style abbreviation for artifacts. */
 function tokenChipLabel(def: TokenDef): string {
   const name = displayName(def, words);
@@ -501,6 +525,7 @@ function chip(playerId: string, key: ValueKey, symbol: string): HTMLButtonElemen
   });
   b.dataset.key = key;
   b.setAttribute('aria-label', keyLabel(key));
+  if (key !== LIFE) paint(b, featureColor(findCounterType(state, key)));
   b.append(el('span', 'chip-sym', symbol), el('span', 'chip-val'));
   return b;
 }
@@ -518,6 +543,8 @@ function updateValues(): void {
     deltaEl.textContent = p ? fmtDelta(p.delta) : '';
     deltaEl.classList.toggle('neg', !!p && p.delta < 0);
     panel.classList.toggle('is-defeated', !player.out && isDefeated(state, player));
+    const row = panel.querySelector<HTMLElement>('.chips');
+    if (row) row.classList.toggle('more', row.scrollWidth > row.clientWidth + 2);
     if (player.out) {
       const placeEl = panel.querySelector<HTMLElement>('.out-place');
       if (placeEl) placeEl.textContent = t('out.place', { place: placeOf(state, player) });
@@ -799,11 +826,11 @@ function openCounters(playerId: string, rot: number): void {
         const type = findCounterType(state, c.typeId);
         if (!type) continue;
         active.append(
-          button('tile on', `${type.symbol} ${counterName(type)} · ${c.value}`, () => {
+          tilePainted(type, button('tile on', `${type.symbol} ${counterName(type)} · ${c.value}`, () => {
             if (activeKey.get(playerId) === c.typeId) activeKey.delete(playerId);
             commit(removeCounter(state, playerId, c.typeId, now()));
             draw();
-          }),
+          })),
         );
       }
       body.append(active, el('h3', '', t('counters.available')));
@@ -811,16 +838,27 @@ function openCounters(playerId: string, rot: number): void {
       for (const type of allCounterTypes(state)) {
         if (player.counters.some((c) => c.typeId === type.id)) continue;
         avail.append(
-          button('tile', `${type.symbol} ${counterName(type)}`, () => {
+          tilePainted(type, button('tile', `${type.symbol} ${counterName(type)}`, () => {
             commit(addCounter(state, playerId, type.id, now()));
             draw();
-          }),
+          })),
         );
       }
       body.append(avail, customForm(playerId, draw), button('primary', t('menu.close'), close));
     };
     draw();
   });
+}
+
+/** Catalogue tile with a colour marker on the left edge. */
+function tilePainted(type: CounterType, b: HTMLButtonElement): HTMLButtonElement {
+  const fc = featureColor(type);
+  if (fc.kind !== 'player') {
+    const m = el('span', 'tile-mark');
+    paint(m, fc);
+    b.prepend(m);
+  }
+  return b;
 }
 
 function colorDots(def: TokenDef): HTMLElement {
@@ -1009,6 +1047,26 @@ function customForm(playerId: string, redraw: () => void): HTMLElement {
   start.value = '0';
   const lethal = el('input', 'num');
   lethal.type = 'number';
+  let color: CustomColor | undefined;
+  const colorSeg = el('div', 'seg');
+  const drawColors = () => {
+    colorSeg.replaceChildren();
+    const opts: (CustomColor | undefined)[] = [undefined, 'W', 'U', 'B', 'R', 'G', 'C', 'death'];
+    for (const o of opts) {
+      const b = button(o === color ? 'seg-btn on' : 'seg-btn', o === undefined ? t('color.player') : '', () => {
+        color = o;
+        drawColors();
+      });
+      if (o !== undefined) {
+        const d = el('span', 'dot');
+        paint(d, o === 'C' ? { kind: 'grey' } : o === 'death' ? { kind: 'death' } : { kind: 'mana', colors: [o] });
+        b.append(d);
+        b.setAttribute('aria-label', o === 'C' ? t('color.none') : o === 'death' ? t('color.death') : t(`color.${o}` as TKey));
+      }
+      colorSeg.append(b);
+    }
+  };
+  drawColors();
   const neg = el('input');
   neg.type = 'checkbox';
   const negLabel = el('label', 'check');
@@ -1019,6 +1077,8 @@ function customForm(playerId: string, redraw: () => void): HTMLElement {
     field('counters.customStart', start),
     field('counters.customLethal', lethal),
     negLabel,
+    el('div', 'field', t('counters.customColor')),
+    colorSeg,
     button('primary', t('counters.customCreate'), () => {
       const lethalVal = lethal.value.trim() === '' ? undefined : Number(lethal.value);
       const r = defineCustomCounter(state, {
@@ -1027,6 +1087,7 @@ function customForm(playerId: string, redraw: () => void): HTMLElement {
         start: Number(start.value) || 0,
         lethalAt: lethalVal,
         allowNegative: neg.checked,
+        color,
       });
       commit(addCounter(r.state, playerId, r.typeId, now()));
       redraw();

@@ -145,6 +145,7 @@ export interface CustomCounterInput {
   start: number;
   lethalAt?: number;
   allowNegative?: boolean;
+  color?: CounterType['color'];
 }
 
 /** Defines a new custom counter type and returns the state and the new type id. */
@@ -160,6 +161,7 @@ export function defineCustomCounter(state: GameState, input: CustomCounterInput)
   };
   if (!input.allowNegative) type.min = Math.min(0, type.start);
   if (input.lethalAt !== undefined && Number.isFinite(input.lethalAt)) type.lethalAt = Math.round(input.lethalAt);
+  if (input.color) type.color = input.color;
   return { state: { ...state, customTypes: [...state.customTypes, type] }, typeId: type.id };
 }
 

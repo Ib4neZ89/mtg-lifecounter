@@ -20,6 +20,8 @@ export interface CounterType {
   custom?: boolean;
   /** Set for token groups: the token definition; the counter value is the number of tokens. */
   token?: TokenDef;
+  /** Colour chosen for a custom counter (otherwise it follows the player's colour). */
+  color?: import('./colors').CustomColor;
   /** Not offered in the counter catalogue any more (kept so old saved games still work). */
   hidden?: boolean;
 }

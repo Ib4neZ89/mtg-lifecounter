@@ -330,20 +330,39 @@ const shots = process.argv[3] || null;
   assert.equal(await page.locator('.panel[data-player="p1"] .chip[data-key^="tok"]').count(), 1); // vampire chip (goblin is main value)
   ok('Vorschlag angepasst (Goblin + Eile): Namensvorschlag aus Typ, Werten und Fähigkeit');
   await page.locator('.panel[data-player="p1"] .chip[data-key="life"]').click();
+  // colours: tokens in their Magic colours, poison green, white/black split, player colour for the field
+  await page.locator('.panel[data-player="p1"] .chip-add').click();
+  await page.locator('.overlay .tile', { hasText: 'Gift' }).click();
+  await page.locator('.overlay .sheet-head .icon-btn').click();
+  await page.locator('.panel[data-player="p1"] .chip-add').click();
+  await page.locator('.overlay .token-section > .token-row', { hasText: 'Vampir' }).locator('.icon-btn').click();
+  await page.locator('.overlay .seg-btn', { hasText: 'Weiß' }).click();
+  await page.locator('.overlay .primary', { hasText: 'Hinzufügen' }).click();
+  await page.locator('.panel[data-player="p1"] .chip[data-key="life"]').click();
+  const bg = (sel) => page.locator(sel).evaluate((e) => getComputedStyle(e).backgroundImage + ' ' + getComputedStyle(e).backgroundColor);
+  const chips = '.panel[data-player="p1"] .chip';
+  assert.match(await bg(`${chips}[data-key="poison"]`), /rgb\(46, 139, 69\)/, 'poison green');
+  const tokenChips = page.locator(`${chips}[data-key^="tok"]`);
+  const looks = await tokenChips.evaluateAll((els) => els.map((e) => [e.innerText, getComputedStyle(e).backgroundImage + ' ' + getComputedStyle(e).backgroundColor]));
+  const find = (re) => looks.find(([txt]) => re.test(txt))?.[1] ?? '';
+  assert.match(find(/Gobli/), /rgb\(210, 58, 42\)/, 'goblin red');
+  assert.ok(looks.some(([, b]) => /gradient/.test(b) && /243, 236, 210/.test(b) && /26, 26, 26/.test(b)), 'white/black split: ' + JSON.stringify(looks));
+  assert.ok(looks.some(([, b]) => /rgb\(26, 26, 26\)/.test(b) && !/gradient/.test(b)), 'black vampire');
+  ok('Farben: Gift grün, Goblin rot, Vampir schwarz, weiß/schwarzer Spielstein geteilt; Feld bleibt Spielerfarbe');
   await shot('13-spielsteine-im-feld');
 
   // game end -> both tokens are remembered and move to the front; preset Goblin still there unchanged
   await longPressName('p1');
   await page.getByRole('button', { name: /Sieg erklären/ }).click();
   const remembered = await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('mtglc:tokens:v1')).entries).map((e) => e.uses));
-  assert.deepEqual(remembered, [1, 1]);
+  assert.deepEqual(remembered, [1, 1, 1]);
   await page.locator('.game-over').getByRole('button', { name: /Schließen/ }).click();
   await page.locator('.panel[data-player="p1"] .chip-add').click();
   const top = await page.locator('.overlay .token-section > .token-row').allInnerTexts();
   assert.ok(top.slice(0, 2).some((x) => /Goblin 1\/1 · Eile/.test(x)) && top.slice(0, 2).some((x) => /Vampir/.test(x)), top.join(' | '));
   await page.locator('.overlay summary', { hasText: 'Alle bekannten' }).click();
-  assert.equal(await page.locator('.overlay summary', { hasText: 'Alle bekannten Spielsteine (14)' }).count(), 1);
-  ok('Spielende: genutzte Spielsteine gespeichert, stehen vorne; Liste wächst (13 → 14), Vorlage bleibt');
+  assert.equal(await page.locator('.overlay summary', { hasText: 'Alle bekannten Spielsteine (15)' }).count(), 1);
+  ok('Spielende: genutzte Spielsteine gespeichert, stehen vorne; Liste wächst (13 → 15), Vorlagen bleiben');
   await page.locator('.overlay .sheet-head .icon-btn').click();
 
   // layouts via setup

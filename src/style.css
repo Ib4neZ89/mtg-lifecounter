@@ -160,7 +160,8 @@ button {
   font-weight: 700;
   text-transform: uppercase;
   color: #fff;
-  background: var(--danger);
+  background: var(--death);
+  box-shadow: inset 0 0 0 1px #fff;
   border-radius: 999px;
   padding: 3px 10px;
 }
@@ -219,13 +220,28 @@ button {
   right: 3cqw;
   bottom: 3cqh;
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
+  flex-wrap: nowrap;
+  justify-content: safe center;
   gap: 6px;
-  pointer-events: none;
+  overflow-x: auto;
+  scrollbar-width: none;
+  touch-action: pan-x;
+  pointer-events: auto;
+  padding: 2px;
+}
+
+.chips.more {
+  -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent);
+  mask-image: linear-gradient(90deg, #000 85%, transparent);
+}
+
+.chips::-webkit-scrollbar {
+  display: none;
 }
 
 .chip {
+  flex: 0 0 auto;
+  white-space: nowrap;
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
@@ -242,7 +258,7 @@ button {
 }
 
 .chip.lethal {
-  background: var(--danger);
+  box-shadow: 0 0 0 3px var(--death), 0 0 0 5px #fff;
 }
 
 .chip-add {
@@ -325,7 +341,8 @@ button {
 }
 
 .panel.is-out {
-  background: color-mix(in srgb, var(--player) 20%, #161616);
+  background: var(--death);
+  box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--player) 70%, transparent);
 }
 
 .panel.is-out .zone {
@@ -470,6 +487,38 @@ table.stats .stats-detail td {
   --mana-R: #d23a2a;
   --mana-G: #2e8b45;
   --mana-C: #8a8f98;
+  --death: #050505;
+}
+
+/* feature colours override the player colour */
+.fc {
+  background: var(--fc-bg) !important;
+  color: #fff;
+  text-shadow: 0 0 2px #000, 0 0 2px #000, 0 1px 3px #000;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.35);
+}
+
+.fc.light {
+  color: #1a1a1a;
+  text-shadow: none;
+}
+
+.value-label.pill {
+  padding: 2px 12px;
+  border-radius: 999px;
+}
+
+.tile-mark {
+  display: inline-block;
+  width: 10px;
+  height: 18px;
+  margin-right: 8px;
+  border-radius: 4px;
+  vertical-align: middle;
+}
+
+.seg-btn .dot:only-child {
+  margin-right: 0;
 }
 
 .dots {

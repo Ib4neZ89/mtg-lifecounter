@@ -919,3 +919,532 @@ input.text.short {
   padding: 10px 16px;
   border-radius: 10px;
 }
+
+/* =====================================================================
+   Design v2 – windows and menus (values taken from the ChatGPT mockups)
+   The game table keeps its look; only icons are shared.
+   ===================================================================== */
+:root {
+  --bg: #101216;
+  --sheet: #1b2028;
+  --card: #252b34;
+  --card-hover: #2c333d;
+  --line: #424851;
+  --line-soft: #343a43;
+  --fg: #edeff3;
+  --muted: #b6bec9;
+  --gold: #d0b88b;
+  --gold-text: #bda478;
+  --gold-strong: #e2b76b;
+  --danger: #ef897b;
+}
+
+.ico {
+  flex: 0 0 auto;
+  display: block;
+}
+
+/* --- table: icons only --- */
+.chip-sym {
+  display: inline-flex;
+  align-items: center;
+}
+
+.name {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.value-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hub {
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--gold);
+  box-shadow: 0 0 0 3px var(--bg), 0 2px 10px rgb(0 0 0 / 0.5);
+}
+
+.out-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* --- overlay + sheet frame --- */
+.overlay {
+  background: rgb(8 10 13 / 0.72);
+}
+
+.sheet {
+  position: relative;
+  width: min(420px, 94vw);
+  max-height: 92vh;
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  border-radius: 17px;
+  box-shadow: 0 14px 48px rgb(0 0 0 / 0.65), inset 0 0 0 4px var(--sheet), inset 0 0 0 4.65px var(--line-soft);
+}
+
+/* gold accent on the top edge, like the mark on a card frame */
+.sheet::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  left: 20px;
+  width: 50px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--gold-text);
+}
+
+.sheet.rot90,
+.sheet.rot270 {
+  width: min(420px, 94vh);
+  max-height: 92vw;
+}
+
+.sheet-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 18px 16px 12px 20px;
+  margin: 0 12px 0 0;
+  border-bottom: 1px solid var(--line);
+  margin-left: 0;
+}
+
+.sheet-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.sheet-head h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 650;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.sheet-sub {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.sub-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--gold-text);
+  flex: 0 0 auto;
+}
+
+.icon-btn {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -8px -6px 0 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--muted);
+}
+
+.back-btn {
+  margin: -8px 0 0 -10px;
+}
+
+.icon-btn.small {
+  margin: 0;
+  width: 40px;
+  height: 40px;
+}
+
+.icon-btn.square {
+  flex: 0 0 auto;
+  margin: 0;
+  width: 50px;
+  height: auto;
+  min-height: 50px;
+  align-self: stretch;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--fg);
+}
+
+.sheet-body {
+  padding: 4px 20px 18px;
+  gap: 8px;
+}
+
+.sheet-body h3.section,
+.sheet-body h3 {
+  margin: 14px 0 2px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--gold-text);
+}
+
+/* --- cards and tiles --- */
+.card,
+.tcard {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 56px;
+  padding: 10px 14px;
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--fg);
+}
+
+.card:active:not(:disabled),
+.tcard:active:not(:disabled) {
+  background: var(--card-hover);
+}
+
+.card:disabled,
+.tcard:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.card-ico {
+  display: grid;
+  place-items: center;
+  color: var(--gold);
+  flex: 0 0 auto;
+}
+
+.card-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.card-title {
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.card-sub {
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--muted);
+  line-height: 1.3;
+}
+
+.card-note {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.card .chev {
+  color: var(--muted);
+  flex: 0 0 auto;
+}
+
+.card .chev.gold {
+  color: var(--gold-strong);
+}
+
+.card.danger .card-ico,
+.card.danger .card-title {
+  color: var(--danger);
+}
+
+.grid2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.tcard {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 6px;
+  min-height: 78px;
+  padding: 12px 13px;
+}
+
+.tcard .ico {
+  color: var(--gold);
+  margin-bottom: auto;
+}
+
+.player-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px rgb(255 255 255 / 0.25);
+}
+
+.sheet-foot {
+  margin-top: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.ghost-btn {
+  width: 100%;
+  min-height: 46px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 16px;
+}
+
+.primary {
+  min-height: 50px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--gold);
+  color: #1a1610;
+  font-weight: 700;
+  text-align: center;
+}
+
+.outline-gold {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 52px;
+  margin-top: 10px;
+  border: 1px solid var(--gold);
+  border-radius: 10px;
+  background: #24221d;
+  color: var(--gold-strong);
+  font-weight: 650;
+  font-size: 16px;
+}
+
+/* --- switch --- */
+.switch {
+  position: relative;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--line);
+  transition: background 0.15s;
+}
+
+.switch::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--fg);
+  transition: transform 0.15s;
+}
+
+.switch.on {
+  background: var(--gold);
+}
+
+.switch.on::after {
+  transform: translateX(18px);
+  background: #1a1610;
+}
+
+/* --- tabs --- */
+.tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.tab {
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--fg);
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.tab.on {
+  border-color: var(--gold);
+  background: #2e2a21;
+  color: #f1dcae;
+}
+
+/* --- coloured squares for tokens and counters --- */
+.sq {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 9px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  color: var(--fg);
+}
+
+.sq.fc {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.3);
+}
+
+.sq.fc.light {
+  color: #1a1a1a;
+}
+
+.sq-txt {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.token-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.token-row .card {
+  flex: 1;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* --- segmented controls, inputs (setup, editor, custom counter) --- */
+.seg-btn {
+  border-radius: 10px;
+  border-color: var(--line);
+  background: var(--card);
+}
+
+.seg-btn.on,
+.tile.on {
+  background: #2e2a21;
+  border-color: var(--gold);
+  color: #f1dcae;
+}
+
+.tile {
+  border-color: var(--line);
+  border-radius: 10px;
+  background: var(--card);
+}
+
+input.text,
+input.num {
+  min-height: 46px;
+  border-color: var(--line);
+  border-radius: 10px;
+  background: #13161b;
+}
+
+input.text:focus,
+input.num:focus {
+  outline: 2px solid var(--gold);
+  outline-offset: 1px;
+}
+
+.field {
+  color: var(--muted);
+}
+
+.swatch.on {
+  border-color: var(--gold);
+}
+
+.by-chip {
+  border-color: var(--line);
+}
+
+/* --- history, tools, stats --- */
+.history li {
+  border-bottom-color: var(--line-soft);
+}
+
+.tool-result {
+  margin: 6px 0 2px;
+  padding: 18px 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #13161b;
+  color: #f1dcae;
+}
+
+.dice-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.die-btn {
+  min-height: 52px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  font-size: 17px;
+  font-weight: 700;
+}
+
+table.stats th {
+  color: var(--gold-text);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+table.stats td,
+table.stats th {
+  border-bottom-color: var(--line-soft);
+}
+
+/* --- game over card --- */
+.game-over {
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  border-radius: 17px;
+  box-shadow: 0 14px 48px rgb(0 0 0 / 0.7), inset 0 0 0 4px var(--sheet), inset 0 0 0 4.65px var(--line-soft);
+}
+
+.game-over-ico {
+  display: grid;
+  place-items: center;
+  color: var(--gold-strong);
+}
+
+.grid2 > .field {
+  margin-top: 0;
+  min-width: 0;
+}
+
+.field input {
+  width: 100%;
+  min-width: 0;
+}

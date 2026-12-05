@@ -16,6 +16,10 @@ Web-App (PWA) zum Zählen von Lebenspunkten und Zählern für Magic: The Gatheri
 - Spielstand wird bei jeder Änderung gespeichert; Bildschirm bleibt an (sofern der Browser die Wake-Lock-API unterstützt)
 - Deutsch und Englisch
 
+## Gestaltung
+
+Menüs und Fenster folgen den Design-Mockups (goldene Abschnittsüberschriften, Karten mit Untertitel, Reiter im Fenster „Zähler & Spielsteine“, Unterseiten „Spieler verwalten“ und „Bibliothek“). Icons: [Lucide](https://lucide.dev) (ISC-Lizenz), je Bedeutung genau ein Icon.
+
 ## Entwicklung
 
 ```bash

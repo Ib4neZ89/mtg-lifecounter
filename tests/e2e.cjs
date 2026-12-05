@@ -66,15 +66,16 @@ const shots = process.argv[3] || null;
   await undoBtn.click();
   assert.equal(await value('p1'), '20', 'third undo reverts the merged taps');
   assert.ok(await undoBtn.isDisabled(), 'nothing left to undo');
-  await page.locator('.overlay .sheet-head .icon-btn').click();
+  await page.locator('.overlay').last().locator('.close-btn').click();
   ok('Undo: 3 Schritte in umgekehrter Reihenfolge, Halten und Tipps je als ein Schritt');
   await zone('p2', 'minus').click();
   assert.equal(await value('p2'), '19');
 
   // counters: add poison to p1, select it, reach 10 -> defeated
   await page.locator('.panel[data-player="p1"] .chip-add').click();
-  await page.locator('.overlay .tile', { hasText: 'Gift' }).click();
-  await page.locator('.overlay .sheet-head .icon-btn').click();
+  await page.locator('.overlay .tab', { hasText: 'Zähler' }).click();
+  await page.locator('.overlay .card', { hasText: 'Gift' }).click();
+  await page.locator('.overlay').last().locator('.close-btn').click();
   await page.locator('.panel[data-player="p1"] .chip[data-key="poison"]').click();
   assert.match(await page.locator('.panel[data-player="p1"] .value-label').innerText(), /Gift/);
   for (let i = 0; i < 10; i++) await zone('p1', 'plus').click();
@@ -92,12 +93,14 @@ const shots = process.argv[3] || null;
 
   // custom counter
   await page.locator('.panel[data-player="p2"] .chip-add').click();
-  await page.locator('.overlay summary', { hasText: 'Eigener Zähler' }).click();
-  await page.locator('.overlay .field input').nth(0).fill('Rad');
-  await page.locator('.overlay .field input').nth(1).fill('R');
-  await page.locator('.overlay .field input').nth(2).fill('2');
+  await page.locator('.overlay .tab', { hasText: 'Zähler' }).click();
+  await page.locator('.overlay .card', { hasText: 'Eigener Zähler' }).click();
+  const cf = page.locator('.overlay').last().locator('.field input');
+  await cf.nth(0).fill('Rad');
+  await cf.nth(1).fill('R');
+  await cf.nth(2).fill('2');
   await page.getByRole('button', { name: /Anlegen/ }).click();
-  await page.locator('.overlay .primary', { hasText: 'Schließen' }).click();
+  await page.locator('.overlay').last().locator('.close-btn').click();
   assert.equal(await page.locator('.panel[data-player="p2"] .chip[data-key="custom1"] .chip-val').innerText(), '2');
   ok('Eigener Zähler: angelegt mit Startwert 2');
 
@@ -114,7 +117,7 @@ const shots = process.argv[3] || null;
   assert.match(await page.locator('.tool-result').innerText(), /^Startspieler: /);
   ok(`Werkzeuge: ${roll}, Münze, Startspieler`);
   await shot('03-werkzeuge');
-  await page.locator('.overlay .sheet-head .icon-btn').click();
+  await page.locator('.overlay').last().locator('.close-btn').click();
 
   // history lists entries
   await page.locator('.hub').click();
@@ -123,7 +126,7 @@ const shots = process.argv[3] || null;
   assert.ok(items >= 5, `history items ${items}`);
   ok(`Verlauf: ${items} Einträge`);
   await shot('04-verlauf');
-  await page.locator('.overlay .sheet-head .icon-btn').click();
+  await page.locator('.overlay').last().locator('.close-btn').click();
 
   // persistence
   const before = [await value('p1'), await value('p2')];
@@ -135,7 +138,10 @@ const shots = process.argv[3] || null;
   // add a player during the game: others keep their values
   const keep = [await value('p1'), await value('p2')];
   await page.locator('.hub').click();
-  await page.getByRole('button', { name: /Spieler hinzufügen/ }).click();
+  await page.locator('.overlay .card', { hasText: 'Spieler verwalten' }).click();
+  await page.locator('.overlay').last().locator('.card', { hasText: 'Spieler hinzufügen' }).click();
+  await page.locator('.overlay').last().locator('.ghost-btn').click();
+  assert.equal(await page.locator('.overlay').count(), 0, 'all windows closed');
   assert.equal(await page.locator('.panel').count(), 3);
   assert.deepEqual([await value('p1'), await value('p2')], keep);
   assert.equal(await value('p3'), '20');
@@ -145,13 +151,14 @@ const shots = process.argv[3] || null;
 
   // remove a player and undo it
   await page.locator('.hub').click();
-  await page.getByRole('button', { name: /Spieler entfernen/ }).click();
-  await page.locator('.overlay .tile', { hasText: 'Spieler 2' }).click();
+  await page.locator('.overlay .card', { hasText: 'Spieler verwalten' }).click();
+  await page.locator('.overlay').last().locator('.card', { hasText: 'Spieler 2' }).click();
+  await page.locator('.overlay').last().locator('.ghost-btn').click();
   assert.equal(await page.locator('.panel').count(), 2);
   assert.equal(await page.locator('.panel[data-player="p2"]').count(), 0);
   await page.locator('.hub').click();
   await page.getByRole('button', { name: /Rückgängig/ }).click();
-  await page.locator('.overlay .sheet-head .icon-btn').click();
+  await page.locator('.overlay').last().locator('.close-btn').click();
   assert.equal(await page.locator('.panel').count(), 3);
   assert.equal(await value('p2'), keep[1]);
   ok('Spieler entfernen und per Rückgängig mit allen Werten zurückholen');
@@ -159,7 +166,7 @@ const shots = process.argv[3] || null;
   // name pill: short tap = rename sheet
   await page.locator('.panel[data-player="p1"] .name').click();
   assert.ok(await page.locator('.overlay h2', { hasText: 'Spieler bearbeiten' }).isVisible());
-  await page.locator('.overlay .sheet-head .icon-btn').click();
+  await page.locator('.overlay').last().locator('.close-btn').click();
 
   // long press on name -> player menu -> move p1 onto the seat of p3; others shift
   const seatOf = (p) => page.locator(`.seat:has(.panel[data-player="${p}"])`).getAttribute('data-index');
@@ -186,7 +193,7 @@ const shots = process.argv[3] || null;
   ok('Namensschild halten → Verschieben: Spieler auf Platz 3 gezogen, andere rücken nach, Werte bleiben');
   await page.locator('.hub').click();
   await page.getByRole('button', { name: /Rückgängig/ }).click();
-  await page.locator('.overlay .sheet-head .icon-btn').click();
+  await page.locator('.overlay').last().locator('.close-btn').click();
   assert.equal(await seatOf('p1'), '0');
   ok('Verschieben rückgängig gemacht');
 
@@ -229,17 +236,19 @@ const shots = process.argv[3] || null;
 
   // protection: Anna does not go out at 0
   await longPressName('p1');
-  await page.getByRole('button', { name: /Schutz einschalten/ }).click();
-  assert.match(await page.locator('.panel[data-player="p1"] .name').innerText(), /🛡/);
+  assert.equal(await page.locator('.overlay .card', { hasText: 'Schutz' }).locator('.switch.on').count(), 0);
+  await page.locator('.overlay .card', { hasText: 'Schutz' }).click();
+  assert.equal(await page.locator('.panel[data-player="p1"] .name svg[data-icon="protect"]').count(), 1, 'shield icon on name');
   await hold('p1', 3200);
   assert.ok(Number(await value('p1')) <= 0, 'life should be at or below 0');
   assert.equal(await isOut('p1'), false);
   ok('Schutz: Spieler bleibt bei 0 Leben im Spiel');
   await longPressName('p1');
-  await page.getByRole('button', { name: /Schutz ausschalten/ }).click();
+  assert.equal(await page.locator('.overlay .card', { hasText: 'Schutz' }).locator('.switch.on').count(), 1, 'switch shows protection on');
+  await page.locator('.overlay .card', { hasText: 'Schutz' }).click();
   await page.locator('.hub').click();
   await page.getByRole('button', { name: /Rückgängig/ }).click();
-  await page.locator('.overlay .sheet-head .icon-btn').click();
+  await page.locator('.overlay').last().locator('.close-btn').click();
   assert.equal(await value('p1'), '20');
 
   // automatic elimination at 0, quick undo on the field, then out again with eliminator
@@ -263,8 +272,9 @@ const shots = process.argv[3] || null;
 
   // revive via menu, then concede again
   await page.locator('.hub').click();
-  await page.getByRole('button', { name: /Spieler zurückholen/ }).click();
-  await page.locator('.overlay .tile', { hasText: 'Cem' }).click();
+  await page.locator('.overlay .card', { hasText: 'Spieler verwalten' }).click();
+  await page.locator('.overlay').last().locator('.card', { hasText: /Cem\s*Platz/ }).click();
+  await page.locator('.overlay').last().locator('.ghost-btn').click();
   assert.equal(await isOut('p3'), false);
   ok('Spieler zurückholen über das Menü');
   await longPressName('p3');
@@ -293,7 +303,7 @@ const shots = process.argv[3] || null;
   const exported = JSON.parse(fs.readFileSync(await download.path(), 'utf8'));
   assert.equal(exported.games.length, 1);
   ok('Export: JSON-Datei mit dem Spiel');
-  await page.locator('.overlay .sheet-head .icon-btn').click();
+  await page.locator('.overlay').last().locator('.close-btn').click();
 
   // restart: game-over card gone, stats keep the finished game
   await page.locator('.game-over').getByRole('button', { name: /Neustart/ }).click();
@@ -304,10 +314,10 @@ const shots = process.argv[3] || null;
   // ---- tokens ----
   await page.evaluate(() => localStorage.removeItem('mtglc:tokens:v1'));
   await page.locator('.panel[data-player="p1"] .chip-add').click();
-  const sugg = page.locator('.overlay .token-section > .token-row');
+  const sugg = page.locator('.overlay .token-row');
   assert.equal(await sugg.count(), 4);
-  assert.match(await sugg.nth(1).innerText(), /Vampir 1\/1 · Lebensverknüpfung/);
-  await sugg.nth(1).locator('.token-add').click();
+  assert.match(await sugg.nth(1).innerText(), /Vampir\s+1\/1 · Lebensverknüpfung/);
+  await sugg.nth(1).locator('.card').click();
   const vamp = page.locator('.panel[data-player="p1"] .chip[data-key^="tok"]');
   assert.equal(await vamp.count(), 1);
   assert.match(await vamp.innerText(), /1\/1 Vampir\s*×1/);
@@ -320,7 +330,7 @@ const shots = process.argv[3] || null;
 
   // customize the Goblin preset: add haste; preset itself stays unchanged
   await page.locator('.panel[data-player="p1"] .chip-add').click();
-  await page.locator('.overlay .token-section > .token-row', { hasText: 'Goblin' }).locator('.icon-btn').click();
+  await page.locator('.overlay .token-row', { hasText: 'Goblin' }).locator('.icon-btn').click();
   await page.locator('.overlay .tile', { hasText: 'Eile' }).click();
   assert.match(await page.locator('.overlay .name-sugg').innerText(), /Goblin 1\/1 · Eile/);
   assert.equal(await page.locator('.overlay input.text').last().getAttribute('placeholder'), 'Goblin 1/1 · Eile');
@@ -332,10 +342,11 @@ const shots = process.argv[3] || null;
   await page.locator('.panel[data-player="p1"] .chip[data-key="life"]').click();
   // colours: tokens in their Magic colours, poison green, white/black split, player colour for the field
   await page.locator('.panel[data-player="p1"] .chip-add').click();
-  await page.locator('.overlay .tile', { hasText: 'Gift' }).click();
-  await page.locator('.overlay .sheet-head .icon-btn').click();
+  await page.locator('.overlay .tab', { hasText: 'Zähler' }).click();
+  await page.locator('.overlay .card', { hasText: 'Gift' }).click();
+  await page.locator('.overlay').last().locator('.close-btn').click();
   await page.locator('.panel[data-player="p1"] .chip-add').click();
-  await page.locator('.overlay .token-section > .token-row', { hasText: 'Vampir' }).locator('.icon-btn').click();
+  await page.locator('.overlay .token-row', { hasText: 'Vampir' }).locator('.icon-btn').click();
   await page.locator('.overlay .seg-btn', { hasText: 'Weiß' }).click();
   await page.locator('.overlay .primary', { hasText: 'Hinzufügen' }).click();
   await page.locator('.panel[data-player="p1"] .chip[data-key="life"]').click();
@@ -358,12 +369,14 @@ const shots = process.argv[3] || null;
   assert.deepEqual(remembered, [1, 1, 1]);
   await page.locator('.game-over').getByRole('button', { name: /Schließen/ }).click();
   await page.locator('.panel[data-player="p1"] .chip-add').click();
-  const top = await page.locator('.overlay .token-section > .token-row').allInnerTexts();
-  assert.ok(top.slice(0, 2).some((x) => /Goblin 1\/1 · Eile/.test(x)) && top.slice(0, 2).some((x) => /Vampir/.test(x)), top.join(' | '));
-  await page.locator('.overlay summary', { hasText: 'Alle bekannten' }).click();
-  assert.equal(await page.locator('.overlay summary', { hasText: 'Alle bekannten Spielsteine (15)' }).count(), 1);
+  const top = await page.locator('.overlay .token-row').allInnerTexts();
+  assert.ok(top.slice(0, 2).some((x) => /Goblin\s+1\/1 · Eile/.test(x)) && top.slice(0, 2).some((x) => /Vampir/.test(x)), top.join(' | '));
+  assert.match(await page.locator('.overlay .card', { hasText: 'Alle bekannten' }).innerText(), /15 Spielsteine/);
+  await page.locator('.overlay .card', { hasText: 'Alle bekannten' }).click();
+  assert.equal(await page.locator('.overlay').last().locator('.token-row').count(), 15);
+  await page.locator('.overlay').last().locator('.back-btn').click();
   ok('Spielende: genutzte Spielsteine gespeichert, stehen vorne; Liste wächst (13 → 15), Vorlagen bleiben');
-  await page.locator('.overlay .sheet-head .icon-btn').click();
+  await page.locator('.overlay').last().locator('.close-btn').click();
 
   // layouts via setup
   for (const [n, life] of [
@@ -399,7 +412,7 @@ const shots = process.argv[3] || null;
   await page.getByRole('button', { name: /English/ }).click();
   await page.locator('.hub').click();
   assert.ok(await page.getByRole('button', { name: /New game/ }).isVisible());
-  await page.locator('.overlay .sheet-head .icon-btn').click();
+  await page.locator('.overlay').last().locator('.close-btn').click();
   ok('Sprache: Umschalten auf Englisch');
 
   // landscape sanity

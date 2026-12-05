@@ -12,6 +12,7 @@ import {
   movePlayer,
   removeCounter,
   removePlayer,
+  reorderCounters,
   restartGame,
   undo,
 } from '../src/model/game';
@@ -364,5 +365,33 @@ describe('storage', () => {
       },
     };
     expect(saveGame(s, game())).toBe(false);
+  });
+});
+
+describe('reorderCounters', () => {
+  const T = 1_000;
+  const base = () => {
+    let g = newGame({ playerCount: 2, startLife: 20 }, [{ name: 'A', color: '#f00' }, { name: 'B', color: '#00f' }], T);
+    for (const id of ['poison', 'energy', 'experience']) g = addCounter(g, 'p1', id, T);
+    return g;
+  };
+  const ids = (g: GameState) => g.players[0]!.counters.map((c) => c.typeId);
+
+  it('applies the shown order without a history entry', () => {
+    const g = base();
+    const r = reorderCounters(g, 'p1', ['experience', 'poison', 'energy']);
+    expect(ids(r)).toEqual(['experience', 'poison', 'energy']);
+    expect(r.history.length).toBe(g.history.length);
+  });
+
+  it('keeps hidden counters (the big value) in their slot', () => {
+    const r = reorderCounters(base(), 'p1', ['experience', 'poison']);
+    expect(ids(r)).toEqual(['experience', 'energy', 'poison']);
+  });
+
+  it('ignores unknown ids and unchanged orders', () => {
+    const g = base();
+    expect(reorderCounters(g, 'p1', ['poison', 'energy', 'experience'])).toBe(g);
+    expect(ids(reorderCounters(g, 'p1', ['storm', 'poison']))).toEqual(['poison', 'energy', 'experience']);
   });
 });

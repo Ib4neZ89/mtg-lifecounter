@@ -414,6 +414,58 @@ const shots = process.argv[3] || null;
   await page.locator('.overlay .seg').nth(0).getByRole('button', { name: '4', exact: true }).click();
   await page.getByRole('button', { name: /Spiel starten/ }).click();
   assert.deepEqual([...new Set(await rots())].sort(), ['rot270', 'rot90'], 'portrait: 4 players at the sides');
+  // ---- tiles: hold, drag onto another tile to swap, drag into the bin to delete (rotated seat) ----
+  {
+    const P = '.panel[data-player="p1"]';
+    // regression: no hold-repeat may keep running after panels were rebuilt
+    const lives = () => page.evaluate(() => JSON.parse(localStorage.getItem('mtglc:game:v1')).players.map((p) => p.life).join(','));
+    const livesBefore = await lives();
+    await page.waitForTimeout(1200);
+    assert.equal(await lives(), livesBefore, 'no life changes without input');
+    for (const name of ['Gift', 'Energie']) {
+      await page.locator(`${P} .chip-add`).click();
+      await page.locator('.overlay .tab', { hasText: 'Zähler' }).click();
+      await page.locator('.overlay .card', { hasText: name }).first().click();
+      await page.locator('.overlay').last().locator('.close-btn').click();
+    }
+    const order = () => page.locator(`${P} .chip[data-key]`).evaluateAll((els) => els.map((e) => e.dataset.key));
+    assert.deepEqual(await order(), ['poison', 'energy']);
+    const center = async (sel) => {
+      const b = await page.locator(sel).boundingBox();
+      return [b.x + b.width / 2, b.y + b.height / 2];
+    };
+    const drag = async (fromSel, toSel) => {
+      const [x0, y0] = await center(fromSel);
+      await page.mouse.move(x0, y0);
+      await page.mouse.down();
+      await page.waitForTimeout(550);
+      assert.ok(await page.locator(`${P}.tile-dragging`).count(), 'hold lifts the tile and shows the bin');
+      const [x1, y1] = await center(toSel);
+      await page.mouse.move((x0 + x1) / 2, (y0 + y1) / 2, { steps: 4 });
+      await page.mouse.move(x1, y1, { steps: 4 });
+      await page.mouse.up();
+    };
+    await drag(`${P} .chip[data-key="energy"]`, `${P} .chip[data-key="poison"]`);
+    assert.deepEqual(await order(), ['energy', 'poison'], 'tiles swapped');
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('mtglc:game:v1')).players[0].counters.map((c) => c.typeId));
+    assert.deepEqual(saved, ['energy', 'poison'], 'order saved');
+    assert.equal(await page.locator('.tile-ghost').count(), 0);
+    // a short tap still selects the tile
+    await page.locator(`${P} .chip[data-key="poison"]`).click();
+    assert.match(await page.locator(`${P} .value-label`).innerText(), /Gift/);
+    await page.locator(`${P} .chip[data-key="life"]`).click();
+    // into the bin: counter removed, undo brings it back
+    await drag(`${P} .chip[data-key="energy"]`, `${P} .tile-trash`);
+    assert.deepEqual(await order(), ['poison'], 'dropped into the bin: removed');
+    await page.locator('.hub').click();
+    const undoTile = page.locator('.overlay button:has(svg[data-icon="undo"])').first();
+    await undoTile.waitFor();
+    await undoTile.click();
+    if (await page.locator('.overlay').count()) await page.locator('.overlay').last().locator('.close-btn').click();
+    assert.deepEqual((await order()).sort(), ['energy', 'poison'], 'undo restores the deleted counter');
+    ok('Kacheln: Halten zeigt Mülltonne, Ziehen auf andere Kachel tauscht (gespeichert), Mülltonne löscht, Rückgängig stellt her, Tippen wählt weiter');
+  }
+
   // ---- holding the phone: open windows turn to the person holding it ----
   {
     await page.locator('.panel[data-player="p1"] .name').click();

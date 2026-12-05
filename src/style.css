@@ -1728,3 +1728,68 @@ table.stats th {
   line-height: 1.35;
   color: var(--muted);
 }
+
+/* tile gestures: the browser must not pan, the app scrolls the row itself */
+.chip {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.chip.drag-src {
+  opacity: 0.25;
+}
+
+.tile-ghost {
+  position: fixed;
+  z-index: 50;
+  pointer-events: none;
+  margin: 0;
+  transform: translate(-50%, -50%) rotate(var(--deg)) scale(1.08);
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.55), inset 0 0 0 1.5px var(--gold);
+  color: var(--fg);
+  transition: opacity 0.12s, transform 0.12s;
+}
+
+.tile-trash {
+  position: absolute;
+  top: 3cqh;
+  right: 3cqw;
+  width: max(48px, min(22cqh, 14cqw));
+  height: max(48px, min(22cqh, 14cqw));
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  border: 1.5px dashed rgb(255 255 255 / 0.6);
+  background: rgb(0 0 0 / 0.45);
+  color: #fff;
+  opacity: 0;
+  transform: scale(0.8);
+  transition: opacity 0.15s, transform 0.15s, background 0.15s;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.tile-trash .ico {
+  width: 50%;
+  height: 50%;
+}
+
+.panel.tile-dragging .tile-trash {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+.panel.trash-hot .tile-trash {
+  background: var(--danger);
+  border-style: solid;
+  border-color: #fff;
+  transform: scale(1.12);
+}
+
+.tile-ghost.over-trash {
+  opacity: 0.55;
+  transform: translate(-50%, -50%) rotate(var(--deg)) scale(0.7);
+}

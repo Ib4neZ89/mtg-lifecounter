@@ -139,6 +139,21 @@ export function removeCounter(state: GameState, playerId: string, typeId: string
   return { ...state, players, history: pushHistory(state, entry), nextHistoryId: state.nextHistoryId + 1 };
 }
 
+/**
+ * New order for a player's counter tiles (drag and drop). `visibleOrder` lists the tiles as shown; counters not in
+ * the list (e.g. the one currently shown as the big value) keep their slot. Pure layout: no history entry.
+ */
+export function reorderCounters(state: GameState, playerId: string, visibleOrder: string[]): GameState {
+  const player = state.players.find((p) => p.id === playerId);
+  if (!player) return state;
+  const shown = new Set(visibleOrder);
+  const queue = visibleOrder.map((id) => player.counters.find((c) => c.typeId === id)).filter((c) => c !== undefined);
+  if (queue.length !== player.counters.filter((c) => shown.has(c.typeId)).length) return state;
+  const counters = player.counters.map((c) => (shown.has(c.typeId) ? queue.shift()! : c));
+  if (counters.every((c, i) => c === player.counters[i])) return state;
+  return { ...state, players: updatePlayer(state, playerId, (p) => ({ ...p, counters })) };
+}
+
 export interface CustomCounterInput {
   name: string;
   symbol: string;

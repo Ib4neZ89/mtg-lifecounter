@@ -26,6 +26,7 @@ import {
   removeCounter,
   removePlayer,
   renamePlayer,
+  reorderCounters,
   restartGame,
   revive,
   setEliminator,
@@ -366,6 +367,7 @@ function buildPanel(player: Player, rot: number): HTMLElement {
   const add = button('chip chip-add', '', () => openCounters(player.id, rot));
   add.append(el('span', 'chip-sym', '＋'), el('span', 'chip-name', t('tile.add')));
   add.setAttribute('aria-label', t('counters.available'));
+  bindTileGestures(add, player.id, false);
   // first in the row so it stays reachable when the row scrolls
   chips.append(add);
   if (key !== LIFE) chips.append(chip(player.id, LIFE, '♥'));
@@ -375,7 +377,12 @@ function buildPanel(player: Player, rot: number): HTMLElement {
     chips.append(chip(player.id, c.typeId, type.token ? tokenChipLabel(type.token) : type.symbol));
   }
 
-  panel.append(plus, minus, head, center, chips);
+  // bin for dragged tiles, shown only while a tile is held
+  const trash = el('div', 'tile-trash');
+  trash.append(icon('remove', 26));
+  trash.setAttribute('aria-hidden', 'true');
+
+  panel.append(plus, minus, head, center, chips, trash);
   if (player.out) panel.append(outBox(player));
   return panel;
 }
@@ -604,7 +611,174 @@ function chip(playerId: string, key: ValueKey, symbol: string): HTMLButtonElemen
   // tokens: the label carries power/toughness and name; other counters: their name
   const name = type?.token ? symbol : keyLabel(key);
   b.append(sym, el('span', 'chip-val'), el('span', 'chip-name', name));
+  bindTileGestures(b, playerId, key !== LIFE);
   return b;
+}
+
+// ---------- tile gestures: swipe the row, hold to drag, swap, drop on the bin ----------
+
+const TILE_HOLD_MS = 400;
+const TILE_SLOP_PX = 8;
+
+/** Total clockwise rotation of a panel on screen: its seat plus the turned app view. */
+function screenRotation(panel: HTMLElement): number {
+  const seat = Number([...panel.classList].find((c) => /^rot\d+$/.test(c))?.slice(3) ?? 0);
+  return (seat + (root.classList.contains('turned') ? 90 : 0)) % 360;
+}
+
+/** Screen movement → movement in the panel's own (rotated) coordinates. */
+function toLocal(dx: number, dy: number, deg: number): [number, number] {
+  const a = (deg * Math.PI) / 180;
+  return [dx * Math.cos(a) + dy * Math.sin(a), -dx * Math.sin(a) + dy * Math.cos(a)];
+}
+
+function bindTileGestures(tile: HTMLButtonElement, playerId: string, draggable: boolean): void {
+  let mode: 'idle' | 'press' | 'scroll' | 'drag' = 'idle';
+  let timer = 0;
+  let startX = 0;
+  let startY = 0;
+  let lastX = 0;
+  let lastY = 0;
+  let suppressClick = false;
+  let ghost: HTMLElement | null = null;
+  let panel: HTMLElement | null = null;
+  let row: HTMLElement | null = null;
+  let overTrash = false;
+
+  const reset = () => {
+    clearTimeout(timer);
+    window.removeEventListener('pointermove', onDragMove);
+    window.removeEventListener('pointerup', onDragUp);
+    window.removeEventListener('pointercancel', reset);
+    ghost?.remove();
+    ghost = null;
+    tile.classList.remove('drag-src');
+    panel?.classList.remove('tile-dragging', 'trash-hot');
+    mode = 'idle';
+  };
+
+  const startDrag = () => {
+    if (!panel || !row) return;
+    mode = 'drag';
+    suppressClick = true;
+    navigator.vibrate?.(20);
+    const deg = screenRotation(panel);
+    ghost = tile.cloneNode(true) as HTMLElement;
+    ghost.classList.add('tile-ghost');
+    ghost.style.width = `${tile.offsetWidth}px`;
+    ghost.style.height = `${tile.offsetHeight}px`;
+    if (!tile.style.background) ghost.style.backgroundColor = getComputedStyle(panel).backgroundColor;
+    ghost.style.setProperty('--deg', `${deg}deg`);
+    // sizes inside a tile come from container units; outside its row they must be fixed
+    const src = [tile, ...tile.querySelectorAll<HTMLElement | SVGElement>('*')];
+    const dst = [ghost, ...ghost.querySelectorAll<HTMLElement | SVGElement>('*')];
+    src.forEach((n, i) => {
+      const cs = getComputedStyle(n);
+      const d = dst[i]!.style;
+      d.fontSize = cs.fontSize;
+      if (i > 0) {
+        d.width = cs.width;
+        d.height = cs.height;
+      }
+    });
+    ghost.style.left = `${lastX}px`;
+    ghost.style.top = `${lastY}px`;
+    document.body.append(ghost);
+    tile.classList.add('drag-src');
+    panel.classList.add('tile-dragging');
+    // swapping moves the tile in the DOM, which drops pointer capture: follow the pointer on the window
+    window.addEventListener('pointermove', onDragMove);
+    window.addEventListener('pointerup', onDragUp);
+    window.addEventListener('pointercancel', reset);
+  };
+
+  function onDragMove(e: PointerEvent): void {
+    if (mode !== 'drag' || !ghost) return;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    ghost.style.left = `${e.clientX}px`;
+    ghost.style.top = `${e.clientY}px`;
+    hover(e.clientX, e.clientY);
+  }
+
+  function onDragUp(): void {
+    if (mode === 'drag') drop();
+  }
+
+  const hover = (x: number, y: number) => {
+    if (!panel || !row) return;
+    const hit = document.elementFromPoint(x, y);
+    overTrash = !!hit?.closest('.tile-trash') && hit.closest('.panel') === panel;
+    panel.classList.toggle('trash-hot', overTrash);
+    ghost?.classList.toggle('over-trash', overTrash);
+    const other = hit?.closest<HTMLElement>('.chip[data-key]');
+    if (!other || other === tile || other.parentElement !== row || other.dataset.key === LIFE) return;
+    // swap the two tiles
+    const mark = document.createComment('');
+    row.replaceChild(mark, other);
+    row.replaceChild(other, tile);
+    row.replaceChild(tile, mark);
+  };
+
+  const drop = () => {
+    if (!row) return;
+    const key = tile.dataset.key!;
+    const order = [...row.querySelectorAll<HTMLElement>('.chip[data-key]')].map((c) => c.dataset.key!).filter((k) => k !== LIFE);
+    const trash = overTrash;
+    reset();
+    if (trash) commit(removeCounter(state, playerId, key, now()));
+    else commit(reorderCounters(state, playerId, order));
+  };
+
+  tile.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    panel = tile.closest('.panel');
+    row = tile.parentElement;
+    if (panel?.classList.contains('is-out')) return;
+    mode = 'press';
+    suppressClick = false;
+    startX = lastX = e.clientX;
+    startY = lastY = e.clientY;
+    tile.setPointerCapture(e.pointerId);
+    if (draggable) timer = window.setTimeout(startDrag, TILE_HOLD_MS);
+  });
+  tile.addEventListener('pointermove', (e) => {
+    if (mode === 'idle' || mode === 'drag') return;
+    const dx = e.clientX - lastX;
+    const dy = e.clientY - lastY;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    if (mode === 'press' && Math.hypot(e.clientX - startX, e.clientY - startY) > TILE_SLOP_PX) {
+      clearTimeout(timer);
+      mode = 'scroll';
+      suppressClick = true;
+    }
+    if (mode === 'scroll' && row && panel) {
+      const [lx] = toLocal(dx, dy, screenRotation(panel));
+      row.scrollLeft -= lx;
+    }
+  });
+  tile.addEventListener('pointerup', () => {
+    if (mode !== 'drag') reset();
+  });
+  tile.addEventListener('pointercancel', () => {
+    if (mode !== 'drag') reset();
+  });
+  tile.addEventListener('lostpointercapture', () => {
+    if (mode === 'scroll') reset();
+  });
+  tile.addEventListener('contextmenu', (e) => e.preventDefault());
+  // a swipe or a drag is not a tap
+  tile.addEventListener(
+    'click',
+    (e) => {
+      if (!suppressClick) return;
+      suppressClick = false;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    },
+    { capture: true },
+  );
 }
 
 function updateValues(): void {
@@ -646,15 +820,26 @@ function bindHold(target: HTMLElement, step: () => void): void {
     clearTimeout(delayTimer);
     clearInterval(repeatTimer);
     delayTimer = repeatTimer = 0;
+    window.removeEventListener('pointerup', stop);
+    window.removeEventListener('pointercancel', stop);
+  };
+  // if the panel is rebuilt while held, the release never reaches the old element: stop on any release
+  // and as soon as the element is gone
+  const repeat = () => {
+    if (!target.isConnected) return stop();
+    step();
   };
   target.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
     e.preventDefault();
+    stop();
     target.setPointerCapture(e.pointerId);
     requestWakeLock();
     step();
+    window.addEventListener('pointerup', stop);
+    window.addEventListener('pointercancel', stop);
     delayTimer = window.setTimeout(() => {
-      repeatTimer = window.setInterval(step, HOLD_REPEAT_MS);
+      repeatTimer = window.setInterval(repeat, HOLD_REPEAT_MS);
     }, HOLD_DELAY_MS);
   });
   target.addEventListener('pointerup', stop);

@@ -37,6 +37,7 @@ import {
 import { DICE, flipCoin, pickIndex, rollDie } from '../model/random';
 import { loadGame, loadPrefs, saveGame, savePrefs, type AppIconPref, type OrientationPref, type Prefs } from '../model/storage';
 import { APP_ICONS, appIconPreview, applyAppIcon } from './appIcon';
+import { holdRotation, type Rot } from './tilt';
 import {
   ABILITIES,
   BUILTIN_TOKENS,
@@ -664,6 +665,46 @@ function bindHold(target: HTMLElement, step: () => void): void {
 
 // ---------- sheets ----------
 
+/** Edge the phone is held by (from the motion sensor); null while it lies flat. Open windows face that person. */
+let holdRot: Rot | null = null;
+
+function sheetRot(seatRot: number): number {
+  return holdRot ?? seatRot;
+}
+
+function applySheetRotation(): void {
+  root.querySelectorAll<HTMLElement>('.sheet[data-rot]').forEach((sh) => {
+    sh.classList.remove('rot0', 'rot90', 'rot180', 'rot270');
+    sh.classList.add(`rot${sheetRot(Number(sh.dataset.rot))}`);
+  });
+}
+
+function onDeviceOrientation(e: DeviceOrientationEvent): void {
+  if (e.beta === null || e.gamma === null) return;
+  const angle = screen.orientation?.angle ?? 0;
+  const next = holdRotation(e.beta, e.gamma, angle, root.classList.contains('turned'), holdRot);
+  if (next === holdRot) return;
+  holdRot = next;
+  applySheetRotation();
+}
+
+let tiltListening = false;
+/** Motion access may need a request from a tap (iOS), so this runs when a window opens. */
+function listenTilt(): void {
+  if (tiltListening || typeof DeviceOrientationEvent === 'undefined') return;
+  tiltListening = true;
+  window.addEventListener('deviceorientation', onDeviceOrientation);
+  // iOS (and newer Chrome) only deliver sensor data after this request; elsewhere it resolves or is missing
+  const req = (DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> }).requestPermission;
+  if (typeof req === 'function') {
+    try {
+      req.call(DeviceOrientationEvent).catch(() => undefined);
+    } catch {
+      /* not allowed here: the sensor simply stays off */
+    }
+  }
+}
+
 interface SheetOpts {
   subtitle?: string;
   /** Colour of the dot before the subtitle (e.g. the player's colour). */
@@ -674,7 +715,9 @@ interface SheetOpts {
 
 function openSheet(title: string, rot: number, build: (body: HTMLElement, close: () => void) => void, opts: SheetOpts = {}): void {
   const overlay = el('div', 'overlay');
-  const sheet = el('div', `sheet rot${rot}`);
+  const sheet = el('div', `sheet rot${sheetRot(rot)}`);
+  sheet.dataset.rot = String(rot);
+  listenTilt();
   const head = el('div', 'sheet-head');
   const close = () => overlay.remove();
   const titleBox = el('div', 'sheet-title');

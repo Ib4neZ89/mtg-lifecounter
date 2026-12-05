@@ -414,6 +414,22 @@ const shots = process.argv[3] || null;
   await page.locator('.overlay .seg').nth(0).getByRole('button', { name: '4', exact: true }).click();
   await page.getByRole('button', { name: /Spiel starten/ }).click();
   assert.deepEqual([...new Set(await rots())].sort(), ['rot270', 'rot90'], 'portrait: 4 players at the sides');
+  // ---- holding the phone: open windows turn to the person holding it ----
+  {
+    await page.locator('.panel[data-player="p1"] .name').click();
+    const sheetRotNow = () => page.locator('.overlay .sheet').last().evaluate((e) => [...e.classList].find((c) => /^rot\d+$/.test(c)));
+    const tilt = (beta, gamma) => page.evaluate(([b, g]) => window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 0, beta: b, gamma: g })), [beta, gamma]);
+    assert.equal(await sheetRotNow(), 'rot90', 'seat rotation while flat');
+    await tilt(80, 0);
+    assert.equal(await sheetRotNow(), 'rot0', 'held upright: faces the bottom edge');
+    await tilt(0, 75);
+    assert.equal(await sheetRotNow(), 'rot270', 'right edge down');
+    await tilt(3, -4);
+    assert.equal(await sheetRotNow(), 'rot90', 'flat again: back to the seat');
+    await page.locator('.overlay').last().locator('.close-btn').click();
+    ok('Handy gehalten: Fenster drehen sich zur haltenden Person, flach liegend zurück zur Sitzrichtung');
+  }
+
   // device turned to landscape, automatic: players at the long sides
   await page.setViewportSize({ width: 844, height: 390 });
   await page.waitForTimeout(200);

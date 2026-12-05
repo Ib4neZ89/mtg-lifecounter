@@ -204,6 +204,27 @@ export function rememberToken(s: TokenStore, def: TokenDef, now: number): TokenS
   return { ...s, entries: { ...s.entries, [key]: { def: clean, uses: (prev?.uses ?? 0) + 1, lastUsed: now } } };
 }
 
+/**
+ * Counts one use of each token, all with the same timestamp. Tokens remembered together (e.g. at game end)
+ * then keep a stable order instead of depending on clock ticks between them.
+ */
+export function rememberTokens(s: TokenStore, defs: readonly TokenDef[], now: number): TokenStore {
+  return defs.reduce((acc, d) => rememberToken(acc, d, now), s);
+}
+
+/**
+ * Colors of a token that shares its built-in type with a preset but not its colors (e.g. a white-black vampire);
+ * undefined otherwise. Used to tell such a variant apart from the preset in lists.
+ */
+export function variantColors(def: TokenDef, w: TokenWords): string | undefined {
+  if (!def.typeKey || def.name?.trim()) return undefined;
+  const preset = BUILTIN_TOKENS.find((b) => b.def.typeKey === def.typeKey);
+  if (!preset) return undefined;
+  const a = [...def.colors].sort().join('');
+  const b = [...preset.def.colors].sort().join('');
+  return a === b ? undefined : colorsLabel(def, w);
+}
+
 export interface KnownToken {
   key: string;
   def: TokenDef;

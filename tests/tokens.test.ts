@@ -10,10 +10,12 @@ import {
   knownTokens,
   loadTokenStore,
   rememberToken,
+  rememberTokens,
   saveTokenStore,
   suggestNames,
   TOKEN_REMEMBER_MS,
   tokenKey,
+  variantColors,
   type TokenDef,
 } from '../src/model/tokens';
 import type { KeyValueStore } from '../src/model/storage';
@@ -143,5 +145,43 @@ describe('tokens in the game', () => {
     g = undo(g);
     g = eliminate(g, 'p2', 'auto', T0 + 1000);
     expect(dueTokenMemories(g, T0 + 1000).defs).toHaveLength(0);
+  });
+});
+
+describe('suggestion list after game end (e2e flake: "Vampir" listed twice, Goblin pushed out)', () => {
+  const goblinPlusHaste: TokenDef = { ...BUILTIN_TOKENS.find((b) => b.id === 'goblin')!.def, abilities: ['haste'] };
+  const whiteVampire: TokenDef = { ...vampire, colors: ['W', 'B'] };
+
+  function gameEndDefs(): TokenDef[] {
+    let g = game();
+    g = addToken(g, 'p1', vampire, T0).state;
+    g = addToken(g, 'p1', goblinPlusHaste, T0).state;
+    g = addToken(g, 'p1', whiteVampire, T0).state;
+    g = eliminate(g, 'p2', 'auto', T0 + 1000);
+    return dueTokenMemories(g, T0 + 1000).defs;
+  }
+
+  it('reproduces the flake: a clock tick between remembered tokens reorders the list', () => {
+    let s = emptyTokenStore();
+    gameEndDefs().forEach((d, i) => (s = rememberToken(s, d, T0 + 1000 + i))); // old app code: now() per token
+    const top = knownTokens(s).slice(0, 2).map((k) => k.key);
+    expect(top).toEqual([tokenKey(whiteVampire), tokenKey(goblinPlusHaste)]);
+    expect(top).not.toContain(tokenKey(vampire));
+  });
+
+  it('tokens remembered together share one timestamp, so the order is stable', () => {
+    for (let run = 0; run < 3; run++) {
+      const s = rememberTokens(emptyTokenStore(), gameEndDefs(), T0 + 1000 + run);
+      const list = knownTokens(s);
+      expect(list.slice(0, 3).map((k) => k.key)).toEqual([tokenKey(vampire), tokenKey(goblinPlusHaste), tokenKey(whiteVampire)]);
+      expect(new Set(list.map((k) => k.key)).size).toBe(list.length);
+    }
+  });
+
+  it('a color variant of a preset is labelled with its colors, the preset is not', () => {
+    expect(variantColors(vampire, w)).toBeUndefined();
+    expect(variantColors(whiteVampire, w)).toBe('Weiß-Schwarz');
+    expect(variantColors({ ...whiteVampire, name: 'Mein Vampir' }, w)).toBeUndefined();
+    expect(variantColors(goblinPlusHaste, w)).toBeUndefined();
   });
 });

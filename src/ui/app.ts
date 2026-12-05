@@ -48,10 +48,11 @@ import {
   knownTokens,
   loadTokenStore,
   MANA_COLORS,
-  rememberToken,
+  rememberTokens,
   saveTokenStore,
   statsLabel,
   suggestNames,
+  variantColors,
   type ManaColor,
   type TokenDef,
   type TokenStore,
@@ -201,7 +202,7 @@ function rememberDueTokens(): void {
   const r = dueTokenMemories(state, now());
   if (r.defs.length === 0) return;
   state = r.state;
-  for (const d of r.defs) tokenStore = rememberToken(tokenStore, d, now());
+  tokenStore = rememberTokens(tokenStore, r.defs, now());
   saveTokenStore(localStorage, tokenStore);
 }
 
@@ -1410,7 +1411,8 @@ function tokenTitle(def: TokenDef): string {
 function tokenSubline(def: TokenDef): string {
   if (def.kind === 'artifact') return t('tokenKind.artifact');
   const abil = def.abilities.map((a) => t(`ability.${a}` as TKey)).join(', ');
-  return `${statsLabel(def)} · ${abil || t('tokenKind.creature')}`;
+  const colors = variantColors(def, words);
+  return `${colors ? `${colors} · ` : ''}${statsLabel(def)} · ${abil || t('tokenKind.creature')}`;
 }
 
 /** Token row: tap adds one token; pencil customizes (preset stays unchanged). */

@@ -35,7 +35,8 @@ import {
   type PlayerSetup,
 } from '../model/game';
 import { DICE, flipCoin, pickIndex, rollDie } from '../model/random';
-import { loadGame, loadPrefs, saveGame, savePrefs, type OrientationPref, type Prefs } from '../model/storage';
+import { loadGame, loadPrefs, saveGame, savePrefs, type AppIconPref, type OrientationPref, type Prefs } from '../model/storage';
+import { APP_ICONS, appIconPreview, applyAppIcon } from './appIcon';
 import {
   ABILITIES,
   BUILTIN_TOKENS,
@@ -867,7 +868,7 @@ function openMenu(): void {
         seg.append(b);
       }
       orient.append(head, seg);
-      body.append(grid2(...settings), orient, footBtn(t('menu.back'), close));
+      body.append(grid2(...settings), orient, appIconCard(), footBtn(t('menu.back'), close));
     },
     { subtitle: gameSubtitle(), dot: 'var(--gold)' },
   );
@@ -1697,6 +1698,36 @@ function requestWakeLock(): void {
     .catch(() => undefined);
 }
 
+/** Settings, last item: choose the app icon (browser tab and next "add to home screen"). */
+function appIconCard(): HTMLElement {
+  const box = el('div', 'orient-card appicon-card');
+  const head = el('div', 'orient-head');
+  const current = (): AppIconPref => prefs.appIcon ?? 'default';
+  const headImg = el('img', 'appicon-head');
+  headImg.src = appIconPreview(current());
+  headImg.alt = '';
+  head.append(headImg, el('span', 'card-title', t('appIcon.title')));
+  const row = el('div', 'appicon-row');
+  for (const { id } of APP_ICONS) {
+    const b = button(current() === id ? 'appicon-opt on' : 'appicon-opt', '', () => {
+      prefs = { ...prefs, appIcon: id };
+      savePrefs(localStorage, prefs);
+      applyAppIcon(id);
+      row.querySelectorAll('.appicon-opt').forEach((x) => x.classList.remove('on'));
+      b.classList.add('on');
+      headImg.src = appIconPreview(id);
+    });
+    b.dataset.icon = id;
+    const img = el('img');
+    img.src = appIconPreview(id);
+    img.alt = '';
+    b.append(img, el('span', '', t(id === 'default' ? 'appIcon.default' : 'appIcon.classic')));
+    row.append(b);
+  }
+  box.append(head, row, el('p', 'appicon-hint', t('appIcon.hint')));
+  return box;
+}
+
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') requestWakeLock();
 });
@@ -1706,6 +1737,7 @@ document.addEventListener('visibilitychange', () => {
 export function start(): void {
   prefs = loadPrefs(localStorage);
   applyOrientation();
+  if (prefs.appIcon) applyAppIcon(prefs.appIcon);
   stats = loadStats(localStorage);
   tokenStore = loadTokenStore(localStorage);
   // tokens count as used after 5 minutes on the table

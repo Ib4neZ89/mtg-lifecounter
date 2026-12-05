@@ -13,6 +13,7 @@ Web-App (PWA) zum Zählen von Lebenspunkten und Zählern für Magic: The Gatheri
 - Spielsteine (über ＋ im Feld): 1–4 Vorschläge nach Beliebtheit, alle bekannten aufklappbar; Editor für Kreaturen (Farben, Stärke/Widerstand, Fähigkeiten, Typ) und Artefakte (Schatz, Speise, Blut …); Vorschläge als Basis anpassbar; Namensvorschlag aus Typ, Werten und Fähigkeiten; genutzte Spielsteine (5 Minuten im Spiel oder beim Spielende vorhanden) werden gemerkt und rücken nach vorn
 - Farben: Jeder Spieler hat seine Grundfarbe; Funktionen mit eigener Magic-Farbe haben Vorrang (Spielsteine in ihren Farben, mehrfarbig geteilt; Gift und +1/+1 grün; Sturm rot; Mana in Manafarbe; Artefakte und Farbloses grau; Ausscheiden/tödliche Werte schwarz); eigene Zähler mit wählbarer Farbe
 - Hoch- und Querformat: folgt der Drehung des Geräts; im Menü (Einstellungen → Ausrichtung) auf Hoch- oder Querformat festlegbar, dann dreht die App ihre Ansicht selbst; im Querformat sitzen die Spieler an den Längsseiten
+- App-Icon wählbar (Einstellungen → App-Icon, ganz unten): Standard oder Klassisch; gilt für den Browser-Tab und beim nächsten „Zum Startbildschirm hinzufügen“ (eine Web-App kann ein vorhandenes Startbildschirm-Symbol nicht selbst ändern)
 - Würfel (W4–W20), Münze, zufälliger Startspieler
 - Spielstand wird bei jeder Änderung gespeichert; Bildschirm bleibt an (sofern der Browser die Wake-Lock-API unterstützt)
 - Deutsch und Englisch

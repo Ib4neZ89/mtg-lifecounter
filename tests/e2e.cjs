@@ -455,6 +455,36 @@ const shots = process.argv[3] || null;
   await page.locator('.overlay').last().locator('.close-btn').click();
   ok('Querformat im Menü festgelegt, Rückkehr zu Automatisch, Einstellung bleibt nach Neuladen');
 
+  // app icon: last item in the settings, switches favicon/apple icon/manifest, survives reload
+  await page.locator('.hub').click();
+  const iconCard = page.locator('.overlay .appicon-card');
+  assert.ok(await iconCard.isVisible());
+  assert.ok(await iconCard.evaluate((e) => e.previousElementSibling.classList.contains('orient-card')), 'below orientation, at the end');
+  assert.ok(await iconCard.locator('.appicon-opt[data-icon="default"]').evaluate((e) => e.classList.contains('on')), 'default icon preselected');
+  const links = () => page.evaluate(() => ({
+    fav: document.querySelector('link[rel="icon"]').getAttribute('href'),
+    apple: document.querySelector('link[rel="apple-touch-icon"]').getAttribute('href'),
+    manifest: document.querySelector('link[rel="manifest"]').getAttribute('href'),
+  }));
+  await iconCard.locator('.appicon-opt[data-icon="classic"]').click();
+  let l = await links();
+  assert.match(l.fav, /icons\/classic\/favicon-32\.png$/);
+  assert.match(l.apple, /icons\/classic\/apple-touch-icon\.png$/);
+  assert.match(l.manifest, /manifest-classic\.webmanifest$/);
+  const mf = await (await page.request.get(new URL(l.manifest, page.url()).href)).json();
+  for (const ic of mf.icons) assert.equal((await page.request.get(new URL(ic.src, new URL(l.manifest, page.url())).href)).status(), 200, ic.src);
+  await page.reload();
+  await page.waitForSelector('.panel');
+  l = await links();
+  assert.match(l.manifest, /manifest-classic\.webmanifest$/, 'choice survives reload');
+  await page.locator('.hub').click();
+  await page.locator('.overlay .appicon-opt[data-icon="default"]').click();
+  l = await links();
+  assert.match(l.fav, /^\.\/favicon-32\.png$/);
+  assert.match(l.manifest, /^\.\/manifest\.webmanifest$/);
+  await page.locator('.overlay').last().locator('.close-btn').click();
+  ok('App-Icon: Auswahl in den Einstellungen (ganz unten), Klassisch setzt Favicon/Apple-Icon/Manifest, bleibt nach Neuladen, zurück auf Standard');
+
   // language
   await page.locator('.hub').click();
   await page.getByRole('button', { name: /English/ }).click();

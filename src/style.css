@@ -482,10 +482,10 @@ table.stats .stats-detail td {
 
 :root {
   --mana-W: #f3ecd2;
-  --mana-U: #2f7fd1;
+  --mana-U: #1f68b5; /* white text ≥ 4.5:1 */
   --mana-B: #1a1a1a;
   --mana-R: #d23a2a;
-  --mana-G: #2e8b45;
+  --mana-G: #27793b; /* white text ≥ 4.5:1 */
   --mana-C: #8a8f98;
   --death: #050505;
 }
@@ -1795,4 +1795,63 @@ table.stats th {
 .tile-ghost.over-trash {
   opacity: 0.55;
   transform: translate(-50%, -50%) rotate(var(--deg)) scale(0.7);
+}
+
+/* ==========================================================================
+   Usability fixes (audit 05.12.: measured tap targets, contrast, overlap)
+   ========================================================================== */
+/* tile names were 9px at 3.6:1 contrast */
+.chip-name {
+  font-size: max(11px, min(12cqh, 15cqw));
+  opacity: 1;
+}
+
+/* name pill: keep the look, enlarge the tap area to about 44px */
+.name {
+  position: relative;
+}
+
+.name::before {
+  content: '';
+  position: absolute;
+  inset: -7px -6px;
+}
+
+.swatch {
+  width: 44px;
+  height: 44px;
+}
+
+.out-undo,
+.by-chip {
+  min-height: 44px;
+}
+
+/* low screens (landscape phones): the game-over card becomes one compact row so it hides less of the table */
+@media (max-height: 520px) {
+  .game-over {
+    width: min(640px, 92vw);
+    display: grid;
+    grid-template-columns: 1.4fr 1fr 1fr 1fr;
+    align-items: stretch;
+    gap: 8px;
+    padding: 12px;
+  }
+
+  .game-over-ico {
+    display: none;
+  }
+
+  .game-over-title {
+    grid-column: 1 / -1;
+    font-size: 19px;
+    margin: 0;
+  }
+
+  .game-over > button {
+    min-height: 44px;
+    padding: 6px 8px;
+    text-align: center;
+    justify-content: center;
+  }
 }

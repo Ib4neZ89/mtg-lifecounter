@@ -352,7 +352,7 @@ const shots = process.argv[3] || null;
   await page.locator('.panel[data-player="p1"] .chip[data-key="life"]').click();
   const bg = (sel) => page.locator(sel).evaluate((e) => getComputedStyle(e).backgroundImage + ' ' + getComputedStyle(e).backgroundColor);
   const chips = '.panel[data-player="p1"] .chip';
-  assert.match(await bg(`${chips}[data-key="poison"]`), /rgb\(46, 139, 69\)/, 'poison green');
+  assert.match(await bg(`${chips}[data-key="poison"]`), /rgb\(39, 121, 59\)/, 'poison green');
   const tokenChips = page.locator(`${chips}[data-key^="tok"]`);
   const looks = await tokenChips.evaluateAll((els) => els.map((e) => [e.innerText, getComputedStyle(e).backgroundImage + ' ' + getComputedStyle(e).backgroundColor]));
   const find = (re) => looks.find(([txt]) => re.test(txt))?.[1] ?? '';

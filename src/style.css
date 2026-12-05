@@ -1547,7 +1547,9 @@ table.stats th {
 }
 
 .zone-hint {
-  font-size: min(13cqh, 7cqw);
+  /* +5 % and bold (request 05.12.) */
+  font-size: min(13.65cqh, 7.35cqw);
+  font-weight: 700;
 }
 
 .value-box {
@@ -1556,7 +1558,8 @@ table.stats th {
 }
 
 .value {
-  font-size: min(40cqh, 19cqw);
+  /* +10 % (request 05.12.) */
+  font-size: min(44cqh, 20.9cqw);
 }
 
 .delta {
@@ -1670,7 +1673,7 @@ table.stats th {
   }
 
   .value {
-    font-size: min(22cqh, 34cqw);
+    font-size: min(24.2cqh, 37.4cqw);
   }
 
   .delta {

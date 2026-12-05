@@ -320,7 +320,7 @@ const shots = process.argv[3] || null;
   await sugg.nth(1).locator('.card').click();
   const vamp = page.locator('.panel[data-player="p1"] .chip[data-key^="tok"]');
   assert.equal(await vamp.count(), 1);
-  assert.match(await vamp.innerText(), /1\/1 Vampir\s*×1/);
+  assert.match(await vamp.innerText(), /×1\s*1\/1 Vampir/);
   await vamp.click();
   await zone('p1', 'plus').click();
   assert.equal(await value('p1'), '2');

@@ -1529,3 +1529,157 @@ table.stats th {
 .move-hint {
   max-width: calc(var(--app-w) * 0.8);
 }
+
+/* ==========================================================================
+   Panel v3 – value with +/− on one half, counters as portrait tiles on the other.
+   Wide panels: tiles left, value right. Tall panels (aspect < 0.8): value on top, tiles below.
+   All sizes are container units of the (rotated) panel, so every seat scales the same way.
+   ========================================================================== */
+.panel {
+  --head: calc(3cqh + clamp(12px, min(7cqh, 5cqw), 22px) * 1.25 + 14px);
+}
+
+.zone {
+  left: 50%;
+  right: 0;
+  height: 50%;
+  padding: 0 3cqw;
+}
+
+.zone-hint {
+  font-size: min(13cqh, 7cqw);
+}
+
+.value-box {
+  inset: 0 0 0 50%;
+  padding-right: 6cqw;
+}
+
+.value {
+  font-size: min(40cqh, 19cqw);
+}
+
+.delta {
+  font-size: min(10cqh, 5.5cqw);
+}
+
+.chips {
+  top: var(--head);
+  bottom: 4cqh;
+  left: 3cqw;
+  right: auto;
+  width: 45cqw;
+  flex-flow: column wrap;
+  justify-content: flex-start;
+  align-content: flex-start;
+  align-items: flex-start;
+  gap: 2cqw;
+  padding: 0;
+  container-type: size;
+}
+
+.chips.more {
+  -webkit-mask-image: linear-gradient(90deg, #000 80%, transparent);
+  mask-image: linear-gradient(90deg, #000 80%, transparent);
+}
+
+/* one tile = a small portrait card: symbol, value, name */
+.chip {
+  flex: 0 0 auto;
+  /* portrait card, about 2:3; at least three across; a second row appears when it fits */
+  width: min(68cqh, (100cqw - 4cqw) / 3);
+  height: min(100cqh, (100cqw - 4cqw) / 2);
+  /* stay tappable on small seats; further tiles are reached by swiping */
+  min-width: 42px;
+  min-height: min(64px, 100cqh);
+  padding: 7% 4% 6%;
+  border-radius: 10px;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0;
+  background: rgb(0 0 0 / 0.3);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14);
+  container-type: size;
+  font-size: 16px;
+  overflow: hidden;
+}
+
+.chip .chip-sym {
+  height: min(24cqh, 55cqw);
+  font-size: min(20cqh, 50cqw);
+  font-weight: 700;
+  line-height: 1;
+  justify-content: center;
+}
+
+.chip .chip-sym .ico {
+  width: auto;
+  height: 100%;
+}
+
+.chip-val {
+  font-size: min(36cqh, 46cqw);
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.chip-name {
+  max-width: 100%;
+  font-size: max(9px, min(12cqh, 15cqw));
+  font-weight: 600;
+  line-height: 1.15;
+  opacity: 0.85;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chip.lethal {
+  box-shadow: inset 0 0 0 3px var(--death), inset 0 0 0 5px #fff;
+}
+
+.chip-add {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--gold);
+  color: var(--gold-text);
+  justify-content: center;
+  gap: 8cqh;
+}
+
+.chip-add .chip-sym {
+  font-weight: 300;
+  font-size: min(30cqh, 70cqw);
+  height: auto;
+}
+
+@container (max-aspect-ratio: 4 / 5) {
+  .zone {
+    left: 0;
+    height: 25%;
+  }
+
+  .zone-minus {
+    top: 25%;
+    bottom: auto;
+  }
+
+  .value-box {
+    inset: var(--head) 0 50% 0;
+    padding-right: 0;
+  }
+
+  .value {
+    font-size: min(22cqh, 34cqw);
+  }
+
+  .delta {
+    font-size: min(6cqh, 9cqw);
+  }
+
+  .chips {
+    top: 54cqh;
+    left: 4cqw;
+    width: 92cqw;
+  }
+}

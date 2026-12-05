@@ -359,19 +359,19 @@ function buildPanel(player: Player, rot: number): HTMLElement {
   wrap.append(value, delta);
   center.append(label, wrap);
 
+  // counter tiles (portrait cards) on the other half of the panel
   const chips = el('div', 'chips');
-  if (key !== LIFE) {
-    chips.append(chip(player.id, LIFE, '♥'));
-  }
+  const add = button('chip chip-add', '', () => openCounters(player.id, rot));
+  add.append(el('span', 'chip-sym', '＋'), el('span', 'chip-name', t('tile.add')));
+  add.setAttribute('aria-label', t('counters.available'));
+  // first in the row so it stays reachable when the row scrolls
+  chips.append(add);
+  if (key !== LIFE) chips.append(chip(player.id, LIFE, '♥'));
   for (const c of player.counters) {
     const type = findCounterType(state, c.typeId);
     if (!type || c.typeId === key) continue;
     chips.append(chip(player.id, c.typeId, type.token ? tokenChipLabel(type.token) : type.symbol));
   }
-  const add = button('chip chip-add', '＋', () => openCounters(player.id, rot));
-  add.setAttribute('aria-label', t('counters.available'));
-  // first in the row so it stays reachable when the row scrolls
-  chips.prepend(add);
 
   panel.append(plus, minus, head, center, chips);
   if (player.out) panel.append(outBox(player));
@@ -593,12 +593,15 @@ function chip(playerId: string, key: ValueKey, symbol: string): HTMLButtonElemen
   });
   b.dataset.key = key;
   b.setAttribute('aria-label', keyLabel(key));
-  if (key !== LIFE) paint(b, featureColor(findCounterType(state, key)));
+  const type = key === LIFE ? undefined : findCounterType(state, key);
+  if (type) paint(b, featureColor(type));
   const sym = el('span', 'chip-sym');
-  const ic = key === LIFE ? 'life' : counterIcon(key);
-  if (ic) sym.append(icon(ic, 17));
+  const ic = key === LIFE ? 'life' : type?.token ? tokenIcon(type.token.kind, type.token.typeKey) : counterIcon(key);
+  if (ic) sym.append(icon(ic, 24));
   else sym.textContent = symbol;
-  b.append(sym, el('span', 'chip-val'));
+  // tokens: the label carries power/toughness and name; other counters: their name
+  const name = type?.token ? symbol : keyLabel(key);
+  b.append(sym, el('span', 'chip-val'), el('span', 'chip-name', name));
   return b;
 }
 

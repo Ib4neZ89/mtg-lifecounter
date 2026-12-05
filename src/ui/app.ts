@@ -35,7 +35,7 @@ import {
   type PlayerSetup,
 } from '../model/game';
 import { DICE, flipCoin, pickIndex, rollDie } from '../model/random';
-import { loadGame, loadPrefs, saveGame, savePrefs } from '../model/storage';
+import { loadGame, loadPrefs, saveGame, savePrefs, type OrientationPref, type Prefs } from '../model/storage';
 import {
   ABILITIES,
   BUILTIN_TOKENS,
@@ -86,6 +86,47 @@ let tokenStore: TokenStore = emptyTokenStore();
 const words: TokenWords = { tr: (k) => (isTKey(k) ? t(k) : k) };
 
 const root = document.getElementById('app')!;
+/** The table lives in its own host so re-rendering it never removes open windows (which live in root). */
+const tableHost = document.createElement('div');
+tableHost.className = 'table-host';
+root.append(tableHost);
+let prefs: Prefs = {};
+
+// ---------- orientation ----------
+
+function deviceLandscape(): boolean {
+  return window.innerWidth > window.innerHeight;
+}
+
+function orientationPref(): OrientationPref {
+  return prefs.orientation ?? 'auto';
+}
+
+/** Layout orientation: follows the device unless the user fixed it in the menu. */
+function layoutLandscape(): boolean {
+  const o = orientationPref();
+  return o === 'auto' ? deviceLandscape() : o === 'landscape';
+}
+
+/** If the fixed orientation differs from how the device is held, the whole view is turned by 90°. */
+function applyOrientation(): void {
+  const turn = layoutLandscape() !== deviceLandscape();
+  root.classList.toggle('turned', turn);
+  root.style.setProperty('--app-w', `${turn ? window.innerHeight : window.innerWidth}px`);
+  root.style.setProperty('--app-h', `${turn ? window.innerWidth : window.innerHeight}px`);
+}
+
+function setOrientation(o: OrientationPref): void {
+  prefs = { ...prefs, orientation: o };
+  savePrefs(localStorage, prefs);
+  applyOrientation();
+  render();
+}
+
+window.addEventListener('resize', () => {
+  applyOrientation();
+  render();
+});
 
 // ---------- helpers ----------
 
@@ -196,6 +237,7 @@ function signature(): string {
     viewPlayers().map((p) => [p.id, p.name, p.color, p.counters.map((c) => c.typeId), activeKey.get(p.id) ?? LIFE, p.protected ?? false, p.out ?? null]),
     state.players.length,
     moving?.playerId ?? null,
+    layoutLandscape(),
   ]);
 }
 
@@ -254,12 +296,12 @@ function renderGameOver(): void {
       render();
     }),
   );
-  document.body.append(card);
+  root.append(card);
 }
 
 function buildTable(): void {
   const players = viewPlayers();
-  const layout = tableLayout(players.length);
+  const layout = tableLayout(players.length, layoutLandscape());
   const table = el('div', moving ? 'table is-moving' : 'table');
   table.style.gridTemplateRows = `repeat(${layout.rows}, 1fr)`;
   table.style.gridTemplateColumns = `repeat(${layout.cols}, 1fr)`;
@@ -277,7 +319,7 @@ function buildTable(): void {
   hub.append(icon('menu', 24));
   hub.setAttribute('aria-label', t('menu.title'));
   table.append(hub);
-  root.replaceChildren(table);
+  tableHost.replaceChildren(table);
 }
 
 function buildPanel(player: Player, rot: number): HTMLElement {
@@ -479,7 +521,7 @@ function startMove(playerId: string): void {
   ghost.style.background = player.color;
   ghost.hidden = true;
   layer.append(hint, cancelBtn, ghost);
-  document.body.append(layer);
+  root.append(layer);
 
   let dragging = false;
   const finish = (apply: boolean) => {
@@ -661,7 +703,7 @@ function openSheet(title: string, rot: number, build: (body: HTMLElement, close:
     if (e.target === overlay) close();
   });
   build(body, close);
-  document.body.append(overlay);
+  root.append(overlay);
 }
 
 function section(title: string): HTMLElement {
@@ -784,7 +826,8 @@ function openMenu(): void {
           onClick: () => {
             const lang: Lang = getLang() === 'de' ? 'en' : 'de';
             setLang(lang);
-            savePrefs(localStorage, { lang });
+            prefs = { ...prefs, lang };
+            savePrefs(localStorage, prefs);
             close();
             render();
           },
@@ -803,7 +846,25 @@ function openMenu(): void {
           }),
         );
       }
-      body.append(grid2(...settings), footBtn(t('menu.back'), close));
+      const orient = el('div', 'orient-card');
+      const head = el('div', 'orient-head');
+      head.append(icon('orientation', 22), el('span', 'card-title', t('menu.orientation')));
+      const seg = el('div', 'seg');
+      const opts: [OrientationPref, TKey][] = [
+        ['auto', 'orient.auto'],
+        ['portrait', 'orient.portrait'],
+        ['landscape', 'orient.landscape'],
+      ];
+      for (const [o, key] of opts) {
+        const b = button(orientationPref() === o ? 'seg-btn on' : 'seg-btn', t(key), () => {
+          setOrientation(o);
+          seg.querySelectorAll('.seg-btn').forEach((x) => x.classList.remove('on'));
+          b.classList.add('on');
+        });
+        seg.append(b);
+      }
+      orient.append(head, seg);
+      body.append(grid2(...settings), orient, footBtn(t('menu.back'), close));
     },
     { subtitle: gameSubtitle(), dot: 'var(--gold)' },
   );
@@ -1614,7 +1675,7 @@ function openTools(): void {
 
 function toast(text: string): void {
   const d = el('div', 'toast', text);
-  document.body.append(d);
+  root.append(d);
   setTimeout(() => d.remove(), 4000);
 }
 
@@ -1640,7 +1701,8 @@ document.addEventListener('visibilitychange', () => {
 // ---------- start ----------
 
 export function start(): void {
-  const prefs = loadPrefs(localStorage);
+  prefs = loadPrefs(localStorage);
+  applyOrientation();
   stats = loadStats(localStorage);
   tokenStore = loadTokenStore(localStorage);
   // tokens count as used after 5 minutes on the table

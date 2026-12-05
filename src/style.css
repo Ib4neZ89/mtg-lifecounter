@@ -1448,3 +1448,84 @@ table.stats th {
   width: 100%;
   min-width: 0;
 }
+
+/* --- orientation: the view can be turned by 90° when the user fixes an orientation --- */
+.table-host {
+  height: 100%;
+}
+
+#app.turned {
+  inset: auto;
+  top: 0;
+  left: 0;
+  width: var(--app-w);
+  height: var(--app-h);
+  transform: rotate(90deg) translateY(-100%);
+  transform-origin: top left;
+}
+
+/* windows live inside #app so they turn with it; fixed positioning then refers to #app */
+#app > .overlay,
+#app > .game-over,
+#app > .toast,
+#app > .move-layer {
+  position: absolute;
+}
+
+#app > .overlay,
+#app > .move-layer {
+  inset: 0;
+}
+
+.orient-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+}
+
+.orient-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--gold);
+}
+
+.orient-head .card-title {
+  color: var(--fg);
+}
+
+.orient-card .seg-btn {
+  flex: 1 0 0;
+  min-width: 0;
+  font-size: 14px;
+  padding: 10px 4px;
+}
+
+/* window sizes follow the (possibly turned) app, not the raw screen */
+:root {
+  --app-w: 100vw;
+  --app-h: 100vh;
+}
+
+.sheet {
+  width: min(420px, calc(var(--app-w) * 0.94));
+  max-height: calc(var(--app-h) * 0.92);
+}
+
+.sheet.rot90,
+.sheet.rot270 {
+  width: min(420px, calc(var(--app-h) * 0.94));
+  max-height: calc(var(--app-w) * 0.92);
+}
+
+.game-over {
+  width: min(360px, calc(var(--app-w) * 0.86));
+}
+
+.move-hint {
+  max-width: calc(var(--app-w) * 0.8);
+}

@@ -46,16 +46,24 @@ export function saveGame(store: KeyValueStore, state: GameState): boolean {
   }
 }
 
+export type OrientationPref = 'auto' | 'portrait' | 'landscape';
+
 export interface Prefs {
   lang?: 'de' | 'en';
+  /** auto = follow the device; portrait/landscape = the app turns its view if the device is held the other way */
+  orientation?: OrientationPref;
 }
 
 export function loadPrefs(store: KeyValueStore): Prefs {
   try {
     const p: unknown = JSON.parse(store.getItem(PREFS_KEY) ?? '{}');
     if (p && typeof p === 'object') {
+      const out: Prefs = {};
       const lang = (p as Prefs).lang;
-      return lang === 'de' || lang === 'en' ? { lang } : {};
+      if (lang === 'de' || lang === 'en') out.lang = lang;
+      const o = (p as Prefs).orientation;
+      if (o === 'auto' || o === 'portrait' || o === 'landscape') out.orientation = o;
+      return out;
     }
   } catch {
     /* ignore */

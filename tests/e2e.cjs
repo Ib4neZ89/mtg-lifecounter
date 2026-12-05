@@ -407,6 +407,54 @@ const shots = process.argv[3] || null;
   assert.equal(await value('p1'), '25');
   ok('Freies Startleben 25');
 
+  // ---- orientation ----
+  const rots = () => page.locator('.panel').evaluateAll((els) => els.map((e) => [...e.classList].find((c) => /^rot\d+$/.test(c))));
+  await page.locator('.hub').click();
+  await page.locator('.overlay .card', { hasText: 'Neues Spiel' }).click();
+  await page.locator('.overlay .seg').nth(0).getByRole('button', { name: '4', exact: true }).click();
+  await page.getByRole('button', { name: /Spiel starten/ }).click();
+  assert.deepEqual([...new Set(await rots())].sort(), ['rot270', 'rot90'], 'portrait: 4 players at the sides');
+  // device turned to landscape, automatic: players at the long sides
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.waitForTimeout(200);
+  assert.deepEqual([...new Set(await rots())].sort(), ['rot0', 'rot180'], 'landscape auto: long sides');
+  assert.equal(await page.locator('#app.turned').count(), 0);
+  await shot('15-quer-4-spieler');
+  ok('Querformat automatisch: Spieler an den Längsseiten');
+  // fix portrait in the menu while the device is landscape: view turns by 90°
+  await page.locator('.hub').click();
+  await page.locator('.overlay .orient-card .seg-btn', { hasText: 'Hochformat' }).click();
+  await page.locator('.overlay').last().locator('.close-btn').click();
+  assert.equal(await page.locator('#app.turned').count(), 1);
+  assert.deepEqual([...new Set(await rots())].sort(), ['rot270', 'rot90'], 'fixed portrait on landscape device');
+  // tapping still works in the turned view
+  const lifeBefore = await value('p1');
+  await zone('p1', 'plus').click();
+  assert.equal(Number(await value('p1')), Number(lifeBefore) + 1);
+  await shot('16-hochformat-fest-auf-quer');
+  ok('Hochformat im Menü festgelegt: Ansicht dreht sich, Tippen funktioniert');
+  // fixed landscape on a portrait device
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(200);
+  await page.locator('.hub').click();
+  await page.locator('.overlay .orient-card .seg-btn', { hasText: 'Querformat' }).click();
+  assert.equal(await page.locator('#app.turned').count(), 1);
+  assert.deepEqual([...new Set(await rots())].sort(), ['rot0', 'rot180']);
+  await shot('17-querformat-fest-mit-menue');
+  await page.locator('.overlay .orient-card .seg-btn', { hasText: 'Automatisch' }).click();
+  await page.locator('.overlay').last().locator('.close-btn').click();
+  assert.equal(await page.locator('#app.turned').count(), 0);
+  // the choice survives a reload
+  await page.locator('.hub').click();
+  await page.locator('.overlay .orient-card .seg-btn', { hasText: 'Querformat' }).click();
+  await page.reload();
+  await page.waitForSelector('.panel');
+  assert.equal(await page.locator('#app.turned').count(), 1);
+  await page.locator('.hub').click();
+  await page.locator('.overlay .orient-card .seg-btn', { hasText: 'Automatisch' }).click();
+  await page.locator('.overlay').last().locator('.close-btn').click();
+  ok('Querformat im Menü festgelegt, Rückkehr zu Automatisch, Einstellung bleibt nach Neuladen');
+
   // language
   await page.locator('.hub').click();
   await page.getByRole('button', { name: /English/ }).click();

@@ -5,6 +5,10 @@ import {
   BUILTIN_TOKENS,
   cleanDef,
   displayName,
+  favoriteKeys,
+  favoriteTokens,
+  searchTokens,
+  toggleFavorite,
   emptyTokenStore,
   forgetToken,
   knownTokens,
@@ -22,6 +26,10 @@ const T0 = 1_000_000;
 const de: Record<string, string> = {
   'tokenType.vampire': 'Vampir',
   'tokenType.treasure': 'Schatz',
+  'tokenType.elfWarrior': 'Elfenkrieger',
+  'tokenType.sliver': 'Remasuri',
+  'tokenType.goblin': 'Goblin',
+  'color.G': 'Grün',
   'color.W': 'Weiß',
   'color.B': 'Schwarz',
   'color.R': 'Rot',
@@ -164,5 +172,43 @@ describe('artifact creatures and editing tokens', () => {
     expect(type.token).toMatchObject({ colors: [], artifact: true, type: 'Goblin' });
     expect(s.players[0]!.counters.find((c) => c.typeId === r.typeId)!.value).toBe(3);
     expect(updateTokenType(s, 'nope', plain)).toBe(s);
+  });
+});
+
+describe('favourites and search', () => {
+  it('default favourites: green Elf Warrior, white lifelink Vampire, white Sliver, red Goblin (all 1/1)', () => {
+    const favs = favoriteTokens(emptyTokenStore()).map((t) => t.def);
+    expect(favs.map((d) => [d.typeKey, d.colors.join(''), d.power, d.toughness, d.abilities.join(',')])).toEqual([
+      ['tokenType.elfWarrior', 'G', 1, 1, ''],
+      ['tokenType.vampire', 'W', 1, 1, 'lifelink'],
+      ['tokenType.sliver', 'W', 1, 1, ''],
+      ['tokenType.goblin', 'R', 1, 1, ''],
+    ]);
+  });
+  it('built-in tokens are unique', () => {
+    const keys = BUILTIN_TOKENS.map((b) => tokenKey(b.def));
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(new Set(BUILTIN_TOKENS.map((b) => b.id)).size).toBe(BUILTIN_TOKENS.length);
+  });
+  it('toggle adds and removes, keeps custom favourites known, survives save/load', () => {
+    let s = toggleFavorite(emptyTokenStore(), vampire);
+    expect(favoriteKeys(s)).toHaveLength(5);
+    s = toggleFavorite(s, vampire);
+    expect(favoriteKeys(s)).toHaveLength(4);
+    s = toggleFavorite(s, goblinHaste);
+    expect(favoriteTokens(s).at(-1)!.def.abilities).toEqual(['haste']);
+    const mem: Record<string, string> = {};
+    const kv: KeyValueStore = { getItem: (k) => mem[k] ?? null, setItem: (k, v) => void (mem[k] = v) };
+    saveTokenStore(kv, s);
+    expect(favoriteKeys(loadTokenStore(kv))).toEqual(favoriteKeys(s));
+  });
+  it('search matches every word across name, colour and abilities', () => {
+    const all = knownTokens(emptyTokenStore());
+    const hits = searchTokens(all, 'vampir weiß', w);
+    expect(hits).toHaveLength(1);
+    expect(hits[0]!.def.colors).toEqual(['W']);
+    expect(searchTokens(all, 'remasuri', w)).toHaveLength(1);
+    expect(searchTokens(all, '', w)).toHaveLength(all.length);
+    expect(searchTokens(all, 'xyz', w)).toHaveLength(0);
   });
 });

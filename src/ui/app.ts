@@ -44,7 +44,14 @@ import { holdRotation, type Rot } from './tilt';
 import {
   ABILITIES,
   BUILTIN_TOKENS,
+  cleanDef,
+  colorsLabel,
   displayName,
+  favoriteKeys,
+  favoriteTokens,
+  searchTokens,
+  toggleFavorite,
+  tokenKey,
   emptyTokenStore,
   forgetToken,
   knownTokens,
@@ -88,6 +95,8 @@ let stats: StatsStore = emptyStats();
 let overDismissed: string | undefined;
 let refreshTimer = 0;
 let tokenStore: TokenStore = emptyTokenStore();
+/** Search text in the token tab (kept while the sheet redraws). */
+let tokenQuery = '';
 const words: TokenWords = { tr: (k) => (isTKey(k) ? t(k) : k) };
 
 const root = document.getElementById('app')!;
@@ -1317,6 +1326,7 @@ function openCounters(playerId: string, rot: number, startTab: CounterTab = 'tok
   const player0 = state.players.find((p) => p.id === playerId);
   if (!player0) return;
   let tab: CounterTab = startTab;
+  tokenQuery = '';
   openSheet(
     t('counters.sheetTitle'),
     rot,
@@ -1333,8 +1343,34 @@ function openCounters(playerId: string, rot: number, startTab: CounterTab = 'tok
         tabs.append(tabBtn('tokens', t('tabs.tokens')), tabBtn('counters', t('tabs.counters')), tabBtn('active', t('tabs.active', { n: player.counters.length })));
         body.append(tabs);
         if (tab === 'tokens') {
-          body.append(section(t('tokens.frequent')));
-          for (const k of knownTokens(tokenStore).slice(0, 4)) body.append(tokenRow(playerId, rot, k.def, close));
+          const search = el('input', 'text token-search');
+          search.type = 'search';
+          search.placeholder = t('tokens.search');
+          search.value = tokenQuery;
+          search.setAttribute('aria-label', t('tokens.search'));
+          const results = el('div', 'token-results');
+          const drawResults = () => {
+            results.replaceChildren();
+            if (tokenQuery.trim()) {
+              const found = searchTokens(knownTokens(tokenStore), tokenQuery, words);
+              for (const k of found) results.append(tokenRow(playerId, rot, k.def, close, undefined, drawResults));
+              if (!found.length) results.append(el('p', 'muted', t('tokens.noResults')));
+              return;
+            }
+            const favs = favoriteTokens(tokenStore);
+            results.append(section(t('tokens.favorites')));
+            for (const k of favs) results.append(tokenRow(playerId, rot, k.def, close, undefined, drawResults));
+            if (!favs.length) results.append(el('p', 'muted small', t('tokens.noFavorites')));
+            const favKeys = new Set(favs.map((k) => k.key));
+            results.append(section(t('tokens.frequent')));
+            for (const k of knownTokens(tokenStore).filter((k) => !favKeys.has(k.key)).slice(0, 4)) results.append(tokenRow(playerId, rot, k.def, close, undefined, drawResults));
+          };
+          search.addEventListener('input', () => {
+            tokenQuery = search.value;
+            drawResults();
+          });
+          drawResults();
+          body.append(search, results);
           body.append(
             section(t('tokens.library')),
             card({
@@ -1434,11 +1470,12 @@ function tokenTitle(def: TokenDef): string {
 function tokenSubline(def: TokenDef): string {
   if (def.kind === 'artifact') return t('tokenKind.artifact');
   const abil = def.abilities.map((a) => t(`ability.${a}` as TKey)).join(', ');
-  return `${statsLabel(def)} · ${abil || t('tokenKind.creature')}`;
+  const kind = def.artifact ? t('tokenKind.artifactCreature') : t('tokenKind.creature');
+  return `${statsLabel(def)} · ${colorsLabel(def, words)} · ${abil || kind}`;
 }
 
 /** Token row: tap adds one token; pencil customizes (preset stays unchanged). */
-function tokenRow(playerId: string, rot: number, def: TokenDef, closeAll: () => void, extra?: HTMLElement): HTMLElement {
+function tokenRow(playerId: string, rot: number, def: TokenDef, closeAll: () => void, extra?: HTMLElement, redraw?: () => void): HTMLElement {
   const row = el('div', 'token-row');
   const add = card({
     lead: tokenLead(def),
@@ -1459,7 +1496,18 @@ function tokenRow(playerId: string, rot: number, def: TokenDef, closeAll: () => 
     document.querySelectorAll('.overlay').forEach((o) => o.remove());
     openTokenEditor(playerId, rot, def);
   });
-  row.append(add, edit);
+  const isFav = favoriteKeys(tokenStore).includes(tokenKey(cleanDef(def)));
+  const fav = el('button', isFav ? 'icon-btn square fav-btn on' : 'icon-btn square fav-btn');
+  fav.type = 'button';
+  fav.setAttribute('aria-label', isFav ? t('tokens.favRemove') : t('tokens.favAdd'));
+  fav.setAttribute('aria-pressed', String(isFav));
+  fav.append(icon('favorite', 20));
+  fav.addEventListener('click', () => {
+    tokenStore = toggleFavorite(tokenStore, def);
+    saveTokenStore(localStorage, tokenStore);
+    redraw?.();
+  });
+  row.append(add, fav, edit);
   if (extra) row.append(extra);
   return row;
 }
@@ -1473,9 +1521,22 @@ function openTokenLibrary(playerId: string, rot: number, closeParent: () => void
     t('tokens.libraryAll'),
     rot,
     (body) => {
+      let query = '';
+      const search = el('input', 'text token-search');
+      search.type = 'search';
+      search.placeholder = t('tokens.search');
+      search.setAttribute('aria-label', t('tokens.search'));
+      search.addEventListener('input', () => {
+        query = search.value;
+        draw();
+      });
+      const list = el('div', 'token-results');
+      body.append(search, list, el('p', 'muted small', t('tokens.note')));
       const draw = () => {
-        body.replaceChildren();
-        for (const k of knownTokens(tokenStore)) {
+        list.replaceChildren();
+        const found = searchTokens(knownTokens(tokenStore), query, words);
+        if (!found.length) list.append(el('p', 'muted', t('tokens.noResults')));
+        for (const k of found) {
           let extra: HTMLElement | undefined;
           if (!k.builtin) {
             extra = el('button', 'icon-btn square');
@@ -1487,11 +1548,10 @@ function openTokenLibrary(playerId: string, rot: number, closeParent: () => void
               draw();
             });
           }
-          const row = tokenRow(playerId, rot, k.def, closeAll, extra);
+          const row = tokenRow(playerId, rot, k.def, closeAll, extra, draw);
           if (k.uses) row.querySelector('.card-sub')!.append(` · ${t('tokens.used', { n: k.uses })}`);
-          body.append(row);
+          list.append(row);
         }
-        body.append(el('p', 'muted small', t('tokens.note')));
       };
       draw();
     },
@@ -1607,7 +1667,8 @@ function openTokenEditor(playerId: string, rot: number, base?: TokenDef, editTyp
       typeInput.setAttribute('list', 'token-types');
       const dl = el('datalist');
       dl.id = 'token-types';
-      for (const b of BUILTIN_TOKENS) if (b.def.kind === def.kind && b.def.typeKey) dl.append(Object.assign(el('option'), { value: t(b.def.typeKey as TKey) }));
+      const typeNames = new Set(BUILTIN_TOKENS.filter((b) => b.def.kind === def.kind && b.def.typeKey).map((b) => t(b.def.typeKey as TKey)));
+      for (const n of typeNames) dl.append(Object.assign(el('option'), { value: n }));
       typeInput.addEventListener('input', () => {
         def.type = typeInput.value;
         updateNames();

@@ -1870,3 +1870,43 @@ table.stats th {
     justify-content: center;
   }
 }
+
+/* --- token favourites and search --- */
+.token-search {
+  width: 100%;
+  margin: 4px 0 10px;
+}
+
+.token-results {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.token-row .card {
+  min-width: 0;
+}
+
+.fav-btn {
+  color: var(--muted, #9aa0aa);
+}
+
+.fav-btn.on {
+  color: var(--gold);
+}
+
+.fav-btn.on svg {
+  fill: var(--gold);
+}
+
+.token-row .icon-btn.square {
+  flex: 0 0 44px;
+  width: 44px;
+  min-width: 44px;
+}
+
+.token-row .card-title {
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: auto;
+}

@@ -55,6 +55,7 @@ const creature = (colors: ManaColor[], p: number, t: number, typeKey: string, ab
   typeKey,
 });
 const artifact = (typeKey: string): TokenDef => ({ kind: 'artifact', colors: [], abilities: [], typeKey });
+const artCreature = (p: number, t: number, typeKey: string, abilities: AbilityId[] = []): TokenDef => creature([], p, t, typeKey, abilities, true);
 
 /** Common tokens; the order is the default suggestion order before anything has been used. */
 export const BUILTIN_TOKENS: readonly BuiltinToken[] = [
@@ -71,7 +72,45 @@ export const BUILTIN_TOKENS: readonly BuiltinToken[] = [
   { id: 'treasure', def: artifact('tokenType.treasure') },
   { id: 'food', def: artifact('tokenType.food') },
   { id: 'blood', def: artifact('tokenType.blood') },
+  // frequently printed tokens (by colour); default favourites first in each colour
+  { id: 'elfWarrior', def: creature(['G'], 1, 1, 'tokenType.elfWarrior') },
+  { id: 'vampireWhite', def: creature(['W'], 1, 1, 'tokenType.vampire', ['lifelink']) },
+  { id: 'sliver', def: creature(['W'], 1, 1, 'tokenType.sliver') },
+  { id: 'human', def: creature(['W'], 1, 1, 'tokenType.human') },
+  { id: 'humanSoldier', def: creature(['W'], 1, 1, 'tokenType.humanSoldier') },
+  { id: 'cat', def: creature(['W'], 1, 1, 'tokenType.cat') },
+  { id: 'bird', def: creature(['W'], 1, 1, 'tokenType.bird', ['flying']) },
+  { id: 'knight', def: creature(['W'], 2, 2, 'tokenType.knight', ['vigilance']) },
+  { id: 'faerie', def: creature(['U'], 1, 1, 'tokenType.faerie', ['flying']) },
+  { id: 'bird_u', def: creature(['U'], 1, 1, 'tokenType.bird', ['flying']) },
+  { id: 'rat', def: creature(['B'], 1, 1, 'tokenType.rat') },
+  { id: 'bat', def: creature(['B'], 1, 1, 'tokenType.bat', ['flying']) },
+  { id: 'germ', def: creature(['B'], 0, 0, 'tokenType.germ') },
+  { id: 'demon', def: creature(['B'], 5, 5, 'tokenType.demon', ['flying']) },
+  { id: 'devil', def: creature(['R'], 1, 1, 'tokenType.devil') },
+  { id: 'elemental', def: creature(['R'], 1, 1, 'tokenType.elemental') },
+  { id: 'dragon5', def: creature(['R'], 5, 5, 'tokenType.dragon', ['flying']) },
+  { id: 'insect', def: creature(['G'], 1, 1, 'tokenType.insect') },
+  { id: 'squirrel', def: creature(['G'], 1, 1, 'tokenType.squirrel') },
+  { id: 'wolf', def: creature(['G'], 2, 2, 'tokenType.wolf') },
+  { id: 'bear', def: creature(['G'], 2, 2, 'tokenType.bear') },
+  { id: 'elephant', def: creature(['G'], 3, 3, 'tokenType.elephant') },
+  { id: 'beast4', def: creature(['G'], 4, 4, 'tokenType.beast') },
+  { id: 'wurm', def: creature(['G'], 6, 6, 'tokenType.wurm') },
+  { id: 'spider', def: creature(['G'], 1, 2, 'tokenType.spider', ['reach']) },
+  { id: 'plant', def: creature(['G'], 0, 1, 'tokenType.plant', ['defender']) },
+  { id: 'servo', def: artCreature(1, 1, 'tokenType.servo') },
+  { id: 'golem', def: artCreature(3, 3, 'tokenType.golem') },
+  { id: 'eldraziSpawn', def: creature([], 0, 1, 'tokenType.eldraziSpawn') },
+  { id: 'eldraziScion', def: creature([], 1, 1, 'tokenType.eldraziScion') },
+  { id: 'clue', def: artifact('tokenType.clue') },
+  { id: 'map', def: artifact('tokenType.map') },
+  { id: 'powerstone', def: artifact('tokenType.powerstone') },
+  { id: 'gold', def: artifact('tokenType.gold') },
 ];
+
+/** Favourites until the user changes them: 1/1 green Elf Warrior, 1/1 white Vampire with lifelink, 1/1 white Sliver, 1/1 red Goblin. */
+export const DEFAULT_FAVORITES: readonly string[] = ['elfWarrior', 'vampireWhite', 'sliver', 'goblin'];
 
 /** Normalized identity of a token definition (same stats, abilities, type and name = same token). */
 export function tokenKey(def: TokenDef): string {
@@ -169,6 +208,8 @@ export interface KnownEntry {
 export interface TokenStore {
   version: 1;
   entries: Record<string, KnownEntry>;
+  /** Token keys marked as favourites, in the user's order; missing = DEFAULT_FAVORITES. */
+  favorites?: string[];
 }
 
 export function emptyTokenStore(): TokenStore {
@@ -186,7 +227,10 @@ export function loadTokenStore(store: KeyValueStore): TokenStore {
           entries[tokenKey(def)] = { def, uses: Number(e.uses) || 0, lastUsed: Number(e.lastUsed) || 0 };
         }
       }
-      return { version: 1, entries };
+      const out: TokenStore = { version: 1, entries };
+      const fav = (v as TokenStore).favorites;
+      if (Array.isArray(fav)) out.favorites = fav.filter((k): k is string => typeof k === 'string');
+      return out;
     }
   } catch {
     /* ignore */
@@ -240,4 +284,47 @@ export function forgetToken(s: TokenStore, key: string): TokenStore {
   const entries = { ...s.entries };
   delete entries[key];
   return { ...s, entries };
+}
+
+// ---------- favourites ----------
+
+export function favoriteKeys(s: TokenStore): string[] {
+  if (s.favorites) return s.favorites;
+  return DEFAULT_FAVORITES.map((id) => BUILTIN_TOKENS.find((b) => b.id === id)).filter((b) => b !== undefined).map((b) => tokenKey(b.def));
+}
+
+export function toggleFavorite(s: TokenStore, def: TokenDef): TokenStore {
+  const key = tokenKey(cleanDef(def));
+  const fav = favoriteKeys(s);
+  const favorites = fav.includes(key) ? fav.filter((k) => k !== key) : [...fav, key];
+  // a favourite that is not built in must stay known even if it was never used
+  const entries = s.entries[key] || BUILTIN_TOKENS.some((b) => tokenKey(b.def) === key) ? s.entries : { ...s.entries, [key]: { def: cleanDef(def), uses: 0, lastUsed: 0 } };
+  return { ...s, entries, favorites };
+}
+
+/** Favourite tokens in favourite order (unknown keys skipped). */
+export function favoriteTokens(s: TokenStore): KnownToken[] {
+  const all = knownTokens(s);
+  return favoriteKeys(s).map((k) => all.find((t) => t.key === k)).filter((t) => t !== undefined);
+}
+
+/** Search over name, type, colours, kind, abilities and stats; every word must match. */
+export function searchTokens(list: KnownToken[], query: string, w: TokenWords): KnownToken[] {
+  const words = query.toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return list;
+  return list.filter((t) => {
+    const d = t.def;
+    const hay = [
+      displayName(d, w),
+      typeLabel(d, w) ?? '',
+      colorsLabel(d, w),
+      w.tr(`tokenKind.${d.kind}`),
+      d.kind === 'creature' && d.artifact ? w.tr('tokenKind.artifact') : '',
+      statsLabel(d),
+      ...d.abilities.map((a) => w.tr(`ability.${a}`)),
+    ]
+      .join(' ')
+      .toLocaleLowerCase();
+    return words.every((x) => hay.includes(x));
+  });
 }

@@ -325,9 +325,34 @@ const shots = process.argv[3] || null;
   await page.evaluate(() => localStorage.removeItem('mtglc:tokens:v1'));
   await page.locator('.panel[data-player="p1"] .chip-add').click();
   const sugg = page.locator('.overlay .token-row');
-  assert.equal(await sugg.count(), 4);
-  assert.match(await sugg.nth(1).innerText(), /Vampir\s+1\/1 · Lebensverknüpfung/);
-  await sugg.nth(1).locator('.card').click();
+  assert.equal(await sugg.count(), 8, '4 favourites + 4 frequent');
+  const favTexts = (await sugg.allInnerTexts()).slice(0, 4).map((x) => x.replace(/\s+/g, ' '));
+  assert.deepEqual(
+    favTexts.map((x) => x.split(' · ').slice(0, 2).join(' · ')),
+    ['Elfenkrieger 1/1 · Grün', 'Vampir 1/1 · Weiß', 'Remasuri 1/1 · Weiß', 'Goblin 1/1 · Rot'],
+    'default favourites',
+  );
+  assert.match(favTexts[1], /Lebensverknüpfung/);
+  assert.equal(await page.locator('.overlay .fav-btn.on').count(), 4);
+  ok('Standard-Favoriten: Elfenkrieger grün, Vampir weiß mit Lebensverknüpfung, Remasuri weiß, Goblin rot (je 1/1)');
+  // search
+  await page.locator('.overlay .token-search').fill('flug');
+  const flyers = await page.locator('.overlay .token-row').allInnerTexts();
+  assert.ok(flyers.length >= 5 && flyers.every((x) => /Flugfähigkeit/.test(x)), flyers.join(' | '));
+  await page.locator('.overlay .token-search').fill('remasuri');
+  assert.equal(await page.locator('.overlay .token-row').count(), 1);
+  await page.locator('.overlay .token-search').fill('qqq');
+  assert.match(await page.locator('.overlay .token-results').innerText(), /Kein Spielstein gefunden/);
+  await page.locator('.overlay .token-search').fill('');
+  // favourite toggles: star the Soldier, unstar it again
+  const soldierRow = page.locator('.overlay .token-row', { hasText: 'Soldat' }).first();
+  await soldierRow.locator('.fav-btn').click();
+  assert.equal(await page.locator('.overlay .fav-btn.on').count(), 5);
+  assert.match((await sugg.allInnerTexts())[4], /Soldat/, 'new favourite at the end of the favourites');
+  await page.locator('.overlay .token-row', { hasText: 'Soldat' }).first().locator('.fav-btn').click();
+  assert.equal(await page.locator('.overlay .fav-btn.on').count(), 4);
+  ok('Suche (Fähigkeit, Name, kein Treffer) und Favorit setzen/entfernen');
+  await page.locator('.overlay .token-row', { hasText: /Vampir[\s\S]*Schwarz/ }).locator('.card').click();
   const vamp = page.locator('.panel[data-player="p1"] .chip[data-key^="tok"]');
   assert.equal(await vamp.count(), 1);
   assert.match(await vamp.innerText(), /×1\s*1\/1 Vampir/);
@@ -340,7 +365,7 @@ const shots = process.argv[3] || null;
 
   // customize the Goblin preset: add haste; preset itself stays unchanged
   await page.locator('.panel[data-player="p1"] .chip-add').click();
-  await page.locator('.overlay .token-row', { hasText: 'Goblin' }).locator('.icon-btn').click();
+  await page.locator('.overlay .token-row', { hasText: 'Goblin' }).locator('.icon-btn:not(.fav-btn)').click();
   await page.locator('.overlay .tile', { hasText: 'Eile' }).click();
   assert.match(await page.locator('.overlay .name-sugg').innerText(), /Goblin 1\/1 · Eile/);
   assert.equal(await page.locator('.overlay input.text').last().getAttribute('placeholder'), 'Goblin 1/1 · Eile');
@@ -378,7 +403,7 @@ const shots = process.argv[3] || null;
   await page.locator('.overlay .card', { hasText: 'Gift' }).click();
   await page.locator('.overlay').last().locator('.close-btn').click();
   await page.locator('.panel[data-player="p1"] .chip-add').click();
-  await page.locator('.overlay .token-row', { hasText: 'Vampir' }).locator('.icon-btn').click();
+  await page.locator('.overlay .token-row', { hasText: /Vampir[\s\S]*Schwarz/ }).locator('.icon-btn:not(.fav-btn)').click();
   await page.locator('.overlay .seg-btn', { hasText: 'Weiß' }).click();
   await page.locator('.overlay .primary', { hasText: 'Hinzufügen' }).click();
   await page.locator('.panel[data-player="p1"] .chip[data-key="life"]').click();
@@ -402,12 +427,15 @@ const shots = process.argv[3] || null;
   await page.locator('.game-over').getByRole('button', { name: /Schließen/ }).click();
   await page.locator('.panel[data-player="p1"] .chip-add').click();
   const top = await page.locator('.overlay .token-row').allInnerTexts();
-  assert.ok(top.slice(0, 2).some((x) => /Goblin\s+1\/1 · Eile/.test(x)) && top.slice(0, 2).some((x) => /Vampir/.test(x)), top.join(' | '));
-  assert.match(await page.locator('.overlay .card', { hasText: 'Alle bekannten' }).innerText(), /15 Spielsteine/);
+  const freq = top.slice(4, 7);
+  assert.ok(freq.some((x) => /Goblin\s+1\/1 · Rot · Eile/.test(x)) && freq.some((x) => /Vampir/.test(x)), top.join(' | '));
+  assert.match(await page.locator('.overlay .card', { hasText: 'Alle bekannten' }).innerText(), /49 Spielsteine/);
   await page.locator('.overlay .card', { hasText: 'Alle bekannten' }).click();
-  assert.equal(await page.locator('.overlay').last().locator('.token-row').count(), 15);
+  assert.equal(await page.locator('.overlay').last().locator('.token-row').count(), 49);
+  await page.locator('.overlay').last().locator('.token-search').fill('elfen');
+  assert.equal(await page.locator('.overlay').last().locator('.token-row').count(), 1, 'search in the library');
   await page.locator('.overlay').last().locator('.back-btn').click();
-  ok('Spielende: genutzte Spielsteine gespeichert, stehen vorne; Liste wächst (13 → 15), Vorlagen bleiben');
+  ok('Spielende: genutzte Spielsteine gespeichert, stehen vorne; Liste wächst (47 → 49), Vorlagen bleiben');
   await page.locator('.overlay').last().locator('.close-btn').click();
 
   // layouts via setup

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addToken, changeValue, dueTokenMemories, eliminate, newGame, undo } from '../src/model/game';
+import { addToken, changeValue, dueTokenMemories, eliminate, newGame, undo, updateTokenType } from '../src/model/game';
 import { allCounterTypes } from '../src/model/counters';
 import {
   BUILTIN_TOKENS,
@@ -31,6 +31,7 @@ const de: Record<string, string> = {
   'ability.haste': 'Eile',
   'tokenKind.creature': 'Kreatur',
   'tokenKind.artifact': 'Artefakt',
+  'tokenKind.artifactCreature': 'Artefaktkreatur',
 };
 const w = { tr: (k: string) => de[k] ?? k };
 const vampire = BUILTIN_TOKENS.find((b) => b.id === 'vampire')!.def;
@@ -143,5 +144,25 @@ describe('tokens in the game', () => {
     g = undo(g);
     g = eliminate(g, 'p2', 'auto', T0 + 1000);
     expect(dueTokenMemories(g, T0 + 1000).defs).toHaveLength(0);
+  });
+});
+
+describe('artifact creatures and editing tokens', () => {
+  const plain: TokenDef = { kind: 'creature', colors: [], power: 1, toughness: 1, abilities: [] };
+  it('artifact flag is part of the identity and the name', () => {
+    const art = { ...plain, artifact: true };
+    expect(tokenKey(art)).not.toBe(tokenKey(plain));
+    expect(cleanDef(art).artifact).toBe(true);
+    expect(cleanDef({ ...art, kind: 'artifact' }).artifact).toBeUndefined();
+    expect(suggestNames(art, w)[0]).toBe('Farblos Artefaktkreatur 1/1');
+  });
+  it('updateTokenType changes the definition in place, count stays', () => {
+    let r = addToken(game(), 'p1', goblinHaste, T0);
+    let s = changeValue(r.state, 'p1', r.typeId, 2, T0);
+    s = updateTokenType(s, r.typeId, { ...goblinHaste, colors: [], artifact: true });
+    const type = s.customTypes.find((c) => c.id === r.typeId)!;
+    expect(type.token).toMatchObject({ colors: [], artifact: true, type: 'Goblin' });
+    expect(s.players[0]!.counters.find((c) => c.typeId === r.typeId)!.value).toBe(3);
+    expect(updateTokenType(s, 'nope', plain)).toBe(s);
   });
 });

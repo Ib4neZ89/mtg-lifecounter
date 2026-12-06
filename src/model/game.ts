@@ -180,6 +180,23 @@ export function defineCustomCounter(state: GameState, input: CustomCounterInput)
   return { state: { ...state, customTypes: [...state.customTypes, type] }, typeId: type.id };
 }
 
+/** Changes a custom counter's definition in place; current values stay as they are. */
+export function updateCustomCounter(state: GameState, typeId: string, input: CustomCounterInput): GameState {
+  const old = state.customTypes.find((c) => c.id === typeId);
+  if (!old || !old.custom || old.token) return state;
+  const type: CounterType = {
+    id: old.id,
+    name: input.name.trim() || old.name || old.id,
+    symbol: input.symbol.trim() || '●',
+    start: Math.round(input.start) || 0,
+    custom: true,
+  };
+  if (!input.allowNegative) type.min = Math.min(0, type.start);
+  if (input.lethalAt !== undefined && Number.isFinite(input.lethalAt)) type.lethalAt = Math.round(input.lethalAt);
+  if (input.color) type.color = input.color;
+  return { ...state, customTypes: state.customTypes.map((c) => (c.id === typeId ? type : c)) };
+}
+
 export function renamePlayer(state: GameState, playerId: string, name: string, color?: string): GameState {
   const trimmed = name.trim();
   return {
@@ -380,6 +397,13 @@ export function defineTokenType(state: GameState, def: TokenDef): { state: GameS
   while (state.customTypes.some((c) => c.id === `tok${n}`)) n++;
   const type: CounterType = { id: `tok${n}`, symbol: '◆', start: 1, min: 0, custom: true, token: clean };
   return { state: { ...state, customTypes: [...state.customTypes, type] }, typeId: type.id };
+}
+
+/** Changes the definition of an existing token group in place (count and position stay). */
+export function updateTokenType(state: GameState, typeId: string, def: TokenDef): GameState {
+  if (!state.customTypes.some((c) => c.id === typeId && c.token)) return state;
+  const clean = cleanDef(def);
+  return { ...state, customTypes: state.customTypes.map((c) => (c.id === typeId ? { ...c, token: clean } : c)) };
 }
 
 /** Adds a token group with one token to the player (or +1 if the player already has this token). */

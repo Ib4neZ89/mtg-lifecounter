@@ -9,6 +9,8 @@ import {
   defaultPlayerSetup,
   defineCustomCounter,
   addToken,
+  updateTokenType,
+  updateCustomCounter,
   dueTokenMemories,
   eliminate,
   freeColor,
@@ -241,6 +243,8 @@ function signature(): string {
     state.players.length,
     moving?.playerId ?? null,
     layoutLandscape(),
+    // edited tokens / own counters change names, symbols and colours on the panel
+    state.customTypes,
   ]);
 }
 
@@ -352,8 +356,16 @@ function buildPanel(player: Player, rot: number): HTMLElement {
     label.append(el('span', '', keyLabel(key)));
   }
   if (key !== LIFE) {
+    const type = findCounterType(state, key);
     label.classList.add('pill');
-    paint(label, featureColor(findCounterType(state, key)));
+    paint(label, featureColor(type));
+    // tokens and own counters can be edited from the focused value
+    if (type?.custom) {
+      const edit = button('value-edit', '', () => (type.token ? openTokenEditor(player.id, rot, type.token, type.id) : openCustomCounter(player.id, rot, render, type)));
+      edit.append(icon('edit', 18));
+      edit.setAttribute('aria-label', t('edit.label'));
+      label.append(edit);
+    }
   }
   const value = el('div', 'value');
   value.dataset.value = key;
@@ -377,12 +389,7 @@ function buildPanel(player: Player, rot: number): HTMLElement {
     chips.append(chip(player.id, c.typeId, type.token ? tokenChipLabel(type.token) : type.symbol));
   }
 
-  // bin for dragged tiles, shown only while a tile is held
-  const trash = el('div', 'tile-trash');
-  trash.append(icon('remove', 26));
-  trash.setAttribute('aria-hidden', 'true');
-
-  panel.append(plus, minus, head, center, chips, trash);
+  panel.append(plus, minus, head, center, chips);
   if (player.out) panel.append(outBox(player));
   return panel;
 }
@@ -644,6 +651,7 @@ function bindTileGestures(tile: HTMLButtonElement, playerId: string, draggable: 
   let panel: HTMLElement | null = null;
   let row: HTMLElement | null = null;
   let overTrash = false;
+  let hub: HTMLElement | null = null;
 
   const reset = () => {
     clearTimeout(timer);
@@ -653,7 +661,14 @@ function bindTileGestures(tile: HTMLButtonElement, playerId: string, draggable: 
     ghost?.remove();
     ghost = null;
     tile.classList.remove('drag-src');
-    panel?.classList.remove('tile-dragging', 'trash-hot');
+    panel?.classList.remove('tile-dragging');
+    if (hub?.classList.contains('is-trash')) {
+      hub.classList.remove('is-trash', 'hot');
+      hub.replaceChildren(icon('menu', 24));
+      hub.setAttribute('aria-label', t('menu.title'));
+    }
+    hub = null;
+    overTrash = false;
     mode = 'idle';
   };
 
@@ -686,6 +701,15 @@ function bindTileGestures(tile: HTMLButtonElement, playerId: string, draggable: 
     document.body.append(ghost);
     tile.classList.add('drag-src');
     panel.classList.add('tile-dragging');
+    // the menu button in the middle becomes the bin, turned towards the holding player
+    hub = root.querySelector<HTMLElement>('.table > .hub');
+    if (hub) {
+      const seatRot = Number([...panel.classList].find((c) => /^rot\d+$/.test(c))?.slice(3) ?? 0);
+      hub.style.setProperty('--hub-rot', `${seatRot}deg`);
+      hub.classList.add('is-trash');
+      hub.replaceChildren(icon('remove', 26));
+      hub.setAttribute('aria-label', t('active.remove'));
+    }
     // swapping moves the tile in the DOM, which drops pointer capture: follow the pointer on the window
     window.addEventListener('pointermove', onDragMove);
     window.addEventListener('pointerup', onDragUp);
@@ -708,8 +732,8 @@ function bindTileGestures(tile: HTMLButtonElement, playerId: string, draggable: 
   const hover = (x: number, y: number) => {
     if (!panel || !row) return;
     const hit = document.elementFromPoint(x, y);
-    overTrash = !!hit?.closest('.tile-trash') && hit.closest('.panel') === panel;
-    panel.classList.toggle('trash-hot', overTrash);
+    overTrash = !!hub && !!hit && hub.contains(hit);
+    hub?.classList.toggle('hot', overTrash);
     ghost?.classList.toggle('over-trash', overTrash);
     const other = hit?.closest<HTMLElement>('.chip[data-key]');
     if (!other || other === tile || other.parentElement !== row || other.dataset.key === LIFE) return;
@@ -1483,20 +1507,22 @@ function openTokenLibrary(playerId: string, rot: number, closeParent: () => void
 
 
 
-function openTokenEditor(playerId: string, rot: number, base?: TokenDef): void {
+function openTokenEditor(playerId: string, rot: number, base?: TokenDef, editTypeId?: string): void {
   const def: TokenDef = base
     ? { ...base, colors: [...base.colors], abilities: [...base.abilities] }
     : { kind: 'creature', colors: [], power: 1, toughness: 1, abilities: [] };
-  // a customized preset gets its own name only if the user types one
+  // a customized preset gets its own name only if the user types one; an edited token keeps its name
+  const keptName = editTypeId ? def.name ?? '' : '';
   delete def.name;
   // built-in type keys become editable text
   if (def.typeKey) {
     def.type = t(def.typeKey as TKey);
     delete def.typeKey;
   }
-  openSheet(t('tokens.editor', { player: playerName(playerId) }), rot, (body, close) => {
+  openSheet(editTypeId ? t('tokens.edit') : t('tokens.editor', { player: playerName(playerId) }), rot, (body, close) => {
     const nameInput = el('input', 'text');
     nameInput.maxLength = 40;
+    nameInput.value = keptName;
     const sugg = el('div', 'name-sugg');
     const updateNames = () => {
       const list = suggestNames({ ...def, name: undefined }, words);
@@ -1517,6 +1543,21 @@ function openTokenEditor(playerId: string, rot: number, base?: TokenDef): void {
         );
       }
       const colors = el('div', 'seg');
+      // colourless clears the colours; artifact makes a creature an artifact creature
+      const none = button(def.colors.length === 0 ? 'seg-btn on' : 'seg-btn', '', () => {
+        def.colors = [];
+        draw();
+      });
+      none.append(el('span', 'dot mana-C'), el('span', '', t('color.none')));
+      colors.append(none);
+      if (def.kind === 'creature') {
+        const art = button(def.artifact ? 'seg-btn on' : 'seg-btn', '', () => {
+          def.artifact = !def.artifact;
+          draw();
+        });
+        art.append(icon('artifact', 16), el('span', '', t('tokenKind.artifact')));
+        colors.append(art);
+      }
       for (const c of MANA_COLORS) {
         const b = button(def.colors.includes(c) ? 'seg-btn on' : 'seg-btn', '', () => {
           def.colors = def.colors.includes(c) ? def.colors.filter((x) => x !== c) : [...def.colors, c as ManaColor];
@@ -1575,10 +1616,15 @@ function openTokenEditor(playerId: string, rot: number, base?: TokenDef): void {
       body.append(el('h3', '', t('tokens.type')), typeInput, dl, el('h3', '', `${t('tokens.name')} · ${t('tokens.nameHint')}`), nameInput, sugg);
       updateNames();
       body.append(
-        button('primary', t('tokens.add'), () => {
+        button('primary', editTypeId ? t('tokens.save') : t('tokens.add'), () => {
           const final: TokenDef = { ...def };
           if (nameInput.value.trim()) final.name = nameInput.value.trim();
           close();
+          if (editTypeId) {
+            commit(updateTokenType(state, editTypeId, final));
+            render();
+            return;
+          }
           const r = addToken(state, playerId, final, now());
           commit(r.state);
           activeKey.set(playerId, r.typeId);
@@ -1590,9 +1636,9 @@ function openTokenEditor(playerId: string, rot: number, base?: TokenDef): void {
   });
 }
 
-function openCustomCounter(playerId: string, rot: number, redraw: () => void): void {
+function openCustomCounter(playerId: string, rot: number, redraw: () => void, edit?: CounterType): void {
   openSheet(
-    t('counters.custom'),
+    edit ? t('counters.edit') : t('counters.custom'),
     rot,
     (body, close) => {
       const field = (labelKey: TKey, input: HTMLInputElement) => {
@@ -1615,7 +1661,14 @@ function openCustomCounter(playerId: string, rot: number, redraw: () => void): v
       neg.type = 'checkbox';
       const negLabel = el('label', 'check');
       negLabel.append(neg, el('span', '', t('counters.customNegative')));
-      let color: CustomColor | undefined;
+      let color: CustomColor | undefined = edit?.color;
+      if (edit) {
+        name.value = edit.name ?? '';
+        symbol.value = edit.symbol;
+        start.value = String(edit.start);
+        if (edit.lethalAt !== undefined) lethal.value = String(edit.lethalAt);
+        neg.checked = edit.min === undefined;
+      }
       const colorSeg = el('div', 'seg');
       const drawColors = () => {
         colorSeg.replaceChildren();
@@ -1644,16 +1697,23 @@ function openCustomCounter(playerId: string, rot: number, redraw: () => void): v
         negLabel,
         section(t('counters.customColor')),
         colorSeg,
-        button('primary', t('counters.customCreate'), () => {
+        button('primary', edit ? t('counters.customSave') : t('counters.customCreate'), () => {
           const lethalVal = lethal.value.trim() === '' ? undefined : Number(lethal.value);
-          const r = defineCustomCounter(state, {
+          const input = {
             name: name.value,
             symbol: symbol.value,
             start: Number(start.value) || 0,
             lethalAt: lethalVal,
             allowNegative: neg.checked,
             color,
-          });
+          };
+          if (edit) {
+            commit(updateCustomCounter(state, edit.id, input));
+            close();
+            redraw();
+            return;
+          }
+          const r = defineCustomCounter(state, input);
           commit(addCounter(r.state, playerId, r.typeId, now()));
           close();
           redraw();

@@ -1755,41 +1755,56 @@ table.stats th {
   transition: opacity 0.12s, transform 0.12s;
 }
 
-.tile-trash {
-  position: absolute;
-  top: 3cqh;
-  right: 3cqw;
-  width: max(48px, min(22cqh, 14cqw));
-  height: max(48px, min(22cqh, 14cqw));
-  display: grid;
-  place-items: center;
-  border-radius: 12px;
-  border: 1.5px dashed rgb(255 255 255 / 0.6);
-  background: rgb(0 0 0 / 0.45);
+.hub.is-trash {
+  width: 72px;
+  height: 72px;
+  background: rgb(0 0 0 / 0.7);
+  border: 2px dashed #fff;
   color: #fff;
-  opacity: 0;
-  transform: scale(0.8);
-  transition: opacity 0.15s, transform 0.15s, background 0.15s;
-  pointer-events: none;
-  z-index: 3;
+  transform: translate(-50%, -50%) rotate(var(--hub-rot, 0deg));
+  transition: transform 0.15s, background 0.15s;
+  z-index: 6;
 }
 
-.tile-trash .ico {
-  width: 50%;
-  height: 50%;
+.hub.solo.is-trash {
+  transform: rotate(var(--hub-rot, 0deg));
 }
 
-.panel.tile-dragging .tile-trash {
-  opacity: 1;
-  transform: none;
-  pointer-events: auto;
-}
-
-.panel.trash-hot .tile-trash {
+.hub.is-trash.hot {
   background: var(--danger);
   border-style: solid;
-  border-color: #fff;
-  transform: scale(1.12);
+  transform: translate(-50%, -50%) rotate(var(--hub-rot, 0deg)) scale(1.15);
+}
+
+.hub.solo.is-trash.hot {
+  transform: rotate(var(--hub-rot, 0deg)) scale(1.15);
+}
+
+/* pencil on the focused token / own counter */
+.value-edit {
+  position: relative;
+  pointer-events: auto;
+  display: inline-grid;
+  place-items: center;
+  width: max(32px, 1.5em);
+  height: max(32px, 1.5em);
+  margin: -4px -8px -4px 2px;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.25);
+  color: inherit;
+  padding: 0;
+}
+
+.value-edit::before {
+  content: '';
+  position: absolute;
+  inset: -6px;
+}
+
+.value-edit .ico {
+  width: 60%;
+  height: 60%;
 }
 
 .tile-ghost.over-trash {

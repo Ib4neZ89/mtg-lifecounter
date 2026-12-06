@@ -103,6 +103,16 @@ const shots = process.argv[3] || null;
   await page.locator('.overlay').last().locator('.close-btn').click();
   assert.equal(await page.locator('.panel[data-player="p2"] .chip[data-key="custom1"] .chip-val').innerText(), '2');
   ok('Eigener Zähler: angelegt mit Startwert 2');
+  await page.locator('.panel[data-player="p2"] .chip[data-key="custom1"]').click();
+  await page.locator('.panel[data-player="p2"] .value-edit').click();
+  const ef = page.locator('.overlay').last().locator('.field input');
+  assert.equal(await ef.nth(0).inputValue(), 'Rad', 'editor prefilled');
+  await ef.nth(0).fill('Rad2');
+  await page.getByRole('button', { name: 'Speichern' }).click();
+  assert.match(await page.locator('.panel[data-player="p2"] .value-label').innerText(), /Rad2/);
+  assert.equal(await value('p2'), '2', 'value unchanged');
+  await page.locator('.panel[data-player="p2"] .chip[data-key="life"]').click();
+  ok('Stift am eigenen Zähler: Name geändert, Wert bleibt');
 
   // tools
   await page.locator('.hub').click();
@@ -339,6 +349,28 @@ const shots = process.argv[3] || null;
   assert.match(await page.locator('.panel[data-player="p1"] .value-label').innerText(), /Goblin 1\/1 · Eile/);
   assert.equal(await page.locator('.panel[data-player="p1"] .chip[data-key^="tok"]').count(), 1); // vampire chip (goblin is main value)
   ok('Vorschlag angepasst (Goblin + Eile): Namensvorschlag aus Typ, Werten und Fähigkeit');
+  // pencil on the focused token: edit it in place (colourless artifact creature), then back to red
+  {
+    const P1 = '.panel[data-player="p1"]';
+    const gob = () => page.evaluate(() => JSON.parse(localStorage.getItem('mtglc:game:v1')).customTypes.find((c) => c.token && c.token.type === 'Goblin').token);
+    await page.locator(`${P1} .value-edit`).click();
+    assert.match(await page.locator('.overlay .sheet').last().innerText(), /Spielstein bearbeiten/);
+    await page.locator('.overlay .seg-btn', { hasText: 'Farblos' }).click();
+    await page.locator('.overlay .seg-btn', { hasText: 'Artefakt' }).last().click();
+    assert.match(await page.locator('.overlay .name-sugg').innerText(), /farblos Artefaktkreatur|Farblos Artefaktkreatur|Goblin/);
+    await page.locator('.overlay .primary', { hasText: 'Speichern' }).click();
+    let g = await gob();
+    assert.deepEqual([g.colors, g.artifact], [[], true], 'colourless artifact creature saved: ' + JSON.stringify(g));
+    assert.equal(await value('p1'), '1', 'count unchanged');
+    assert.equal(await page.locator(`${P1} .chip[data-key^="tok"]`).count(), 1, 'no new token group');
+    await page.locator(`${P1} .value-edit`).click();
+    await page.locator('.overlay .seg-btn', { hasText: 'Artefakt' }).last().click();
+    await page.locator('.overlay .seg-btn', { hasText: 'Rot' }).click();
+    await page.locator('.overlay .primary', { hasText: 'Speichern' }).click();
+    g = await gob();
+    assert.deepEqual([g.colors, !!g.artifact], [['R'], false]);
+    ok('Stift am Spielstein: bearbeitet an Ort und Stelle (farblos + Artefakt, zurück auf Rot), Anzahl bleibt');
+  }
   await page.locator('.panel[data-player="p1"] .chip[data-key="life"]').click();
   // colours: tokens in their Magic colours, poison green, white/black split, player colour for the field
   await page.locator('.panel[data-player="p1"] .chip-add').click();
@@ -439,7 +471,8 @@ const shots = process.argv[3] || null;
       await page.mouse.move(x0, y0);
       await page.mouse.down();
       await page.waitForTimeout(550);
-      assert.ok(await page.locator(`${P}.tile-dragging`).count(), 'hold lifts the tile and shows the bin');
+      assert.ok(await page.locator(`${P}.tile-dragging`).count(), 'hold lifts the tile');
+      assert.equal(await page.locator('.hub.is-trash').evaluate((e) => e.style.getPropertyValue('--hub-rot')), '90deg', 'menu button became the bin, turned to p1');
       const [x1, y1] = await center(toSel);
       await page.mouse.move((x0 + x1) / 2, (y0 + y1) / 2, { steps: 4 });
       await page.mouse.move(x1, y1, { steps: 4 });
@@ -455,8 +488,11 @@ const shots = process.argv[3] || null;
     assert.match(await page.locator(`${P} .value-label`).innerText(), /Gift/);
     await page.locator(`${P} .chip[data-key="life"]`).click();
     // into the bin: counter removed, undo brings it back
-    await drag(`${P} .chip[data-key="energy"]`, `${P} .tile-trash`);
+    await drag(`${P} .chip[data-key="energy"]`, '.hub');
     assert.deepEqual(await order(), ['poison'], 'dropped into the bin: removed');
+    assert.equal(await page.locator('.hub.is-trash').count(), 0, 'menu button back');
+    assert.equal(await page.locator('.hub svg[data-icon="menu"]').count(), 1);
+    assert.equal(await page.locator('.overlay').count(), 0, 'drop on the bin does not open the menu');
     await page.locator('.hub').click();
     const undoTile = page.locator('.overlay button:has(svg[data-icon="undo"])').first();
     await undoTile.waitFor();

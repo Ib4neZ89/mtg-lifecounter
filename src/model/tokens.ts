@@ -27,6 +27,8 @@ export type AbilityId = (typeof ABILITIES)[number];
 export interface TokenDef {
   kind: 'creature' | 'artifact';
   colors: ManaColor[];
+  /** Creature that is also an artifact (artifact creature). */
+  artifact?: boolean;
   power?: number;
   toughness?: number;
   abilities: AbilityId[];
@@ -43,9 +45,10 @@ export interface BuiltinToken {
   def: TokenDef;
 }
 
-const creature = (colors: ManaColor[], p: number, t: number, typeKey: string, abilities: AbilityId[] = []): TokenDef => ({
+const creature = (colors: ManaColor[], p: number, t: number, typeKey: string, abilities: AbilityId[] = [], artifact = false): TokenDef => ({
   kind: 'creature',
   colors,
+  ...(artifact ? { artifact: true } : {}),
   power: p,
   toughness: t,
   abilities,
@@ -62,7 +65,7 @@ export const BUILTIN_TOKENS: readonly BuiltinToken[] = [
   { id: 'zombie', def: creature(['B'], 2, 2, 'tokenType.zombie') },
   { id: 'saproling', def: creature(['G'], 1, 1, 'tokenType.saproling') },
   { id: 'beast', def: creature(['G'], 3, 3, 'tokenType.beast') },
-  { id: 'thopter', def: creature([], 1, 1, 'tokenType.thopter', ['flying']) },
+  { id: 'thopter', def: creature([], 1, 1, 'tokenType.thopter', ['flying'], true) },
   { id: 'angel', def: creature(['W'], 4, 4, 'tokenType.angel', ['flying']) },
   { id: 'dragon', def: creature(['R'], 4, 4, 'tokenType.dragon', ['flying']) },
   { id: 'treasure', def: artifact('tokenType.treasure') },
@@ -79,6 +82,7 @@ export function tokenKey(def: TokenDef): string {
     def.kind === 'creature' ? def.toughness ?? 0 : null,
     def.kind === 'creature' ? [...def.abilities].sort() : [],
     def.typeKey ?? null,
+    ...(def.kind === 'creature' && def.artifact ? ['artifact'] : []),
     def.type?.trim().toLocaleLowerCase() || null,
     def.name?.trim().toLocaleLowerCase() || null,
   ]);
@@ -91,6 +95,7 @@ export function cleanDef(def: TokenDef): TokenDef {
     abilities: def.kind === 'creature' ? ABILITIES.filter((a) => def.abilities.includes(a)) : [],
   };
   if (def.kind === 'creature') {
+    if (def.artifact) out.artifact = true;
     out.power = clampStat(def.power ?? 1);
     out.toughness = clampStat(def.toughness ?? 1);
   }
@@ -134,11 +139,12 @@ export function suggestNames(def: TokenDef, w: TokenWords): string[] {
   } else {
     const stats = statsLabel(def);
     const abil = def.abilities.map((a) => w.tr(`ability.${a}`));
-    const base = type ?? `${colorsLabel(def, w)} ${w.tr('tokenKind.creature')}`;
+    const kindWord = w.tr(def.artifact ? 'tokenKind.artifactCreature' : 'tokenKind.creature');
+    const base = type ?? `${colorsLabel(def, w)} ${kindWord}`;
     if (abil.length) out.push(`${base} ${stats} · ${abil.join(', ')}`);
     out.push(`${base} ${stats}`);
     if (type) out.push(`${colorsLabel(def, w)} ${type} ${stats}`);
-    out.push(`${stats} ${type ?? w.tr('tokenKind.creature')}`);
+    out.push(`${stats} ${type ?? kindWord}`);
     if (type) out.push(type);
   }
   return [...new Set(out)];

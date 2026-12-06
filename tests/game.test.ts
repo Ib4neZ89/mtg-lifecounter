@@ -15,6 +15,7 @@ import {
   reorderCounters,
   restartGame,
   undo,
+  updateCustomCounter,
 } from '../src/model/game';
 import { LIFE, type GameState } from '../src/model/types';
 import { flipCoin, pickIndex, randomInt, rollDie } from '../src/model/random';
@@ -393,5 +394,19 @@ describe('reorderCounters', () => {
     const g = base();
     expect(reorderCounters(g, 'p1', ['poison', 'energy', 'experience'])).toBe(g);
     expect(ids(reorderCounters(g, 'p1', ['storm', 'poison']))).toEqual(['poison', 'energy', 'experience']);
+  });
+});
+
+describe('updateCustomCounter', () => {
+  it('changes name, symbol and colour, keeps id and values', () => {
+    const g = newGame({ playerCount: 2, startLife: 20 }, [], 0);
+    const r = defineCustomCounter(g, { name: 'Rad', symbol: 'R', start: 2 });
+    let s = addCounter(r.state, 'p1', r.typeId, 0);
+    s = updateCustomCounter(s, r.typeId, { name: 'Rad2', symbol: 'Q', start: 2, allowNegative: true, color: 'U' });
+    const t = s.customTypes.find((c) => c.id === r.typeId)!;
+    expect(t).toMatchObject({ name: 'Rad2', symbol: 'Q', color: 'U', custom: true });
+    expect(t.min).toBeUndefined();
+    expect(s.players[0]!.counters.find((c) => c.typeId === r.typeId)!.value).toBe(2);
+    expect(updateCustomCounter(s, 'poison', { name: 'x', symbol: 'x', start: 0 })).toBe(s);
   });
 });

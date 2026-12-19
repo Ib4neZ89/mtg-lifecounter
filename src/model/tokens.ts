@@ -21,6 +21,7 @@ export const ABILITIES = [
   'defender',
   'hexproof',
   'indestructible',
+  'decayed',
 ] as const;
 export type AbilityId = (typeof ABILITIES)[number];
 
@@ -43,6 +44,8 @@ export interface TokenDef {
 export interface BuiltinToken {
   id: string;
   def: TokenDef;
+  /** Extra search words, e.g. the set a token comes from ("Hobbit"). */
+  tags?: string[];
 }
 
 const creature = (colors: ManaColor[], p: number, t: number, typeKey: string, abilities: AbilityId[] = [], artifact = false): TokenDef => ({
@@ -107,7 +110,46 @@ export const BUILTIN_TOKENS: readonly BuiltinToken[] = [
   { id: 'map', def: artifact('tokenType.map') },
   { id: 'powerstone', def: artifact('tokenType.powerstone') },
   { id: 'gold', def: artifact('tokenType.gold') },
+  // zombies (data: Scryfall token search, Dec 2026)
+  { id: 'zombieDecayed', def: creature(['B'], 2, 2, 'tokenType.zombie', ['decayed']) },
+  { id: 'zombieArmy', def: creature(['B'], 0, 0, 'tokenType.zombieArmy') },
+  { id: 'zombieKnight', def: creature(['B'], 2, 2, 'tokenType.zombieKnight', ['menace']) },
+  { id: 'zombieBerserker', def: creature(['B'], 2, 2, 'tokenType.zombieBerserker') },
+  { id: 'zombieWarrior', def: creature(['B'], 4, 4, 'tokenType.zombieWarrior', ['vigilance']) },
+  { id: 'zombieGiant', def: creature(['B'], 5, 5, 'tokenType.zombieGiant') },
+  { id: 'zombieWizard', def: creature(['U', 'B'], 1, 1, 'tokenType.zombieWizard') },
+  { id: 'zombieRogue', def: creature(['U', 'B'], 2, 2, 'tokenType.zombieRogue') },
+  { id: 'zombieArtifact', def: artCreature(3, 3, 'tokenType.zombie') },
+  // elves
+  { id: 'elf', def: creature(['G'], 1, 1, 'tokenType.elf'), tags: ['Hobbit'] },
+  { id: 'elfBG', def: creature(['B', 'G'], 2, 2, 'tokenType.elf') },
+  { id: 'elfDruid', def: creature(['G'], 1, 1, 'tokenType.elfDruid') },
+  { id: 'elfKnight', def: creature(['G', 'W'], 2, 2, 'tokenType.elfKnight', ['vigilance']) },
+  { id: 'elfWarriorGW', def: creature(['G', 'W'], 1, 1, 'tokenType.elfWarrior') },
+  // vampires
+  { id: 'vampirePlain', def: creature(['B'], 1, 1, 'tokenType.vampire') },
+  { id: 'vampireFlyer', def: creature(['B'], 2, 2, 'tokenType.vampire', ['flying']) },
+  { id: 'vampireFlyerLifelink', def: creature(['B'], 2, 3, 'tokenType.vampire', ['flying', 'lifelink']) },
+  { id: 'vampireBR', def: creature(['B', 'R'], 3, 1, 'tokenType.vampire', ['trample', 'lifelink', 'haste']) },
+  { id: 'vampireBW', def: creature(['W', 'B'], 1, 1, 'tokenType.vampire', ['lifelink']) },
+  { id: 'vampireKnight', def: creature(['B'], 1, 1, 'tokenType.vampireKnight', ['lifelink']) },
+  { id: 'vampireRogue', def: creature(['B'], 1, 1, 'tokenType.vampireRogue', ['lifelink']) },
+  { id: 'vampireDemon', def: creature(['W', 'B'], 4, 3, 'tokenType.vampireDemon', ['flying']) },
+  // The Hobbit (token set THOB, Aug 2026); Human Soldier, Bear, Wolf and Treasure are listed above
+  { id: 'birdSoldier', def: creature(['W'], 4, 4, 'tokenType.birdSoldier', ['flying']), tags: ['Hobbit'] },
+  { id: 'goblinArmy', def: creature(['B'], 0, 0, 'tokenType.goblinArmy'), tags: ['Hobbit'] },
+  { id: 'dragon6', def: creature(['R'], 6, 6, 'tokenType.dragon', ['flying']), tags: ['Hobbit'] },
+  { id: 'dwarf', def: creature(['R'], 2, 2, 'tokenType.dwarf'), tags: ['Hobbit'] },
+  { id: 'stoneBoulder', def: artCreature(3, 1, 'tokenType.stoneBoulder', ['defender']), tags: ['Hobbit'] },
+  { id: 'axe', def: artifact('tokenType.axe'), tags: ['Hobbit'] },
 ];
+
+/** Tokens of other sets that also appear in The Hobbit token set. */
+const HOBBIT_ALSO = ['humanSoldier', 'bear', 'wolf', 'treasure'];
+
+function builtinTags(b: BuiltinToken): string[] {
+  return [...(b.tags ?? []), ...(HOBBIT_ALSO.includes(b.id) ? ['Hobbit'] : [])];
+}
 
 /** Favourites until the user changes them: 1/1 green Elf Warrior, 1/1 white Vampire with lifelink, 1/1 white Sliver, 1/1 red Goblin. */
 export const DEFAULT_FAVORITES: readonly string[] = ['elfWarrior', 'vampireWhite', 'sliver', 'goblin'];
@@ -259,6 +301,8 @@ export interface KnownToken {
   def: TokenDef;
   uses: number;
   builtin: boolean;
+  /** Extra search words of a built-in token. */
+  tags?: string[];
 }
 
 /** Built-in and learned tokens, most used first; unused built-ins keep their default order at the end. */
@@ -269,7 +313,8 @@ export function knownTokens(s: TokenStore): KnownToken[] {
     const key = tokenKey(b.def);
     seen.add(key);
     const e = s.entries[key];
-    list.push({ key, def: b.def, uses: e?.uses ?? 0, lastUsed: e?.lastUsed ?? 0, builtin: true, order: i });
+    const tags = builtinTags(b);
+    list.push({ key, def: b.def, uses: e?.uses ?? 0, lastUsed: e?.lastUsed ?? 0, builtin: true, order: i, ...(tags.length ? { tags } : {}) });
   });
   for (const [key, e] of Object.entries(s.entries)) {
     if (seen.has(key)) continue;
@@ -277,7 +322,7 @@ export function knownTokens(s: TokenStore): KnownToken[] {
   }
   return list
     .sort((a, b) => b.uses - a.uses || b.lastUsed - a.lastUsed || a.order - b.order)
-    .map(({ key, def, uses, builtin }) => ({ key, def, uses, builtin }));
+    .map(({ key, def, uses, builtin, tags }) => ({ key, def, uses, builtin, ...(tags ? { tags } : {}) }));
 }
 
 export function forgetToken(s: TokenStore, key: string): TokenStore {
@@ -322,6 +367,7 @@ export function searchTokens(list: KnownToken[], query: string, w: TokenWords): 
       d.kind === 'creature' && d.artifact ? w.tr('tokenKind.artifact') : '',
       statsLabel(d),
       ...d.abilities.map((a) => w.tr(`ability.${a}`)),
+      ...(t.tags ?? []),
     ]
       .join(' ')
       .toLocaleLowerCase();

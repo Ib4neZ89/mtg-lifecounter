@@ -37,6 +37,8 @@ const de: Record<string, string> = {
   'ability.lifelink': 'Lebensverknüpfung',
   'ability.flying': 'Flugfähigkeit',
   'ability.haste': 'Eile',
+  'ability.decayed': 'Verwesung',
+  'tokenType.zombie': 'Zombie',
   'tokenKind.creature': 'Kreatur',
   'tokenKind.artifact': 'Artefakt',
   'tokenKind.artifactCreature': 'Artefaktkreatur',
@@ -205,10 +207,18 @@ describe('favourites and search', () => {
   it('search matches every word across name, colour and abilities', () => {
     const all = knownTokens(emptyTokenStore());
     const hits = searchTokens(all, 'vampir weiß', w);
-    expect(hits).toHaveLength(1);
-    expect(hits[0]!.def.colors).toEqual(['W']);
+    expect(hits.map((h) => h.def.colors.join(''))).toEqual(['W', 'WB', 'WB']);
     expect(searchTokens(all, 'remasuri', w)).toHaveLength(1);
     expect(searchTokens(all, '', w)).toHaveLength(all.length);
     expect(searchTokens(all, 'xyz', w)).toHaveLength(0);
+  });
+  it('finds The Hobbit tokens by set tag and decayed zombies by keyword', () => {
+    const all = knownTokens(emptyTokenStore());
+    const hobbit = searchTokens(all, 'hobbit', w).map((t) => t.def.typeKey);
+    expect(hobbit).toHaveLength(11);
+    expect(hobbit).toEqual(expect.arrayContaining(['tokenType.dwarf', 'tokenType.birdSoldier', 'tokenType.wolf', 'tokenType.treasure']));
+    const decayed = searchTokens(all, 'zombie verwesung', w);
+    expect(decayed).toHaveLength(1);
+    expect(decayed[0]!.def.abilities).toEqual(['decayed']);
   });
 });

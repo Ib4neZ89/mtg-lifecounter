@@ -429,13 +429,13 @@ const shots = process.argv[3] || null;
   const top = await page.locator('.overlay .token-row').allInnerTexts();
   const freq = top.slice(4, 7);
   assert.ok(freq.some((x) => /Goblin\s+1\/1 · Rot · Eile/.test(x)) && freq.some((x) => /Vampir/.test(x)), top.join(' | '));
-  assert.match(await page.locator('.overlay .card', { hasText: 'Alle bekannten' }).innerText(), /49 Spielsteine/);
+  assert.match(await page.locator('.overlay .card', { hasText: 'Alle bekannten' }).innerText(), /77 Spielsteine/);
   await page.locator('.overlay .card', { hasText: 'Alle bekannten' }).click();
-  assert.equal(await page.locator('.overlay').last().locator('.token-row').count(), 49);
-  await page.locator('.overlay').last().locator('.token-search').fill('elfen');
-  assert.equal(await page.locator('.overlay').last().locator('.token-row').count(), 1, 'search in the library');
+  assert.equal(await page.locator('.overlay').last().locator('.token-row').count(), 77);
+  await page.locator('.overlay').last().locator('.token-search').fill('hobbit');
+  assert.equal(await page.locator('.overlay').last().locator('.token-row').count(), 11, 'search in the library (The Hobbit set tag)');
   await page.locator('.overlay').last().locator('.back-btn').click();
-  ok('Spielende: genutzte Spielsteine gespeichert, stehen vorne; Liste wächst (47 → 49), Vorlagen bleiben');
+  ok('Spielende: genutzte Spielsteine gespeichert, stehen vorne; Liste wächst (75 → 77), Vorlagen bleiben');
   await page.locator('.overlay').last().locator('.close-btn').click();
 
   // layouts via setup

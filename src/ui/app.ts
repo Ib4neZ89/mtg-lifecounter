@@ -66,6 +66,7 @@ import {
   type TokenStore,
   type TokenWords,
 } from '../model/tokens';
+import { planeswalkerName } from '../model/planeswalkers';
 import { featureColor, type CustomColor, type FeatureColor } from '../model/colors';
 import { computeStats, emptyStats, loadStats, mergeStats, parseStats, saveStats, syncGame, type StatsStore } from '../model/stats';
 import { LIFE, type CounterType, type GameState, type HistoryEntry, type Player, type ValueKey } from '../model/types';
@@ -97,7 +98,7 @@ let refreshTimer = 0;
 let tokenStore: TokenStore = emptyTokenStore();
 /** Search text in the token tab (kept while the sheet redraws). */
 let tokenQuery = '';
-const words: TokenWords = { tr: (k) => (isTKey(k) ? t(k) : k) };
+const words: TokenWords = { tr: (k) => (isTKey(k) ? t(k) : planeswalkerName(k, getLang()) ?? k) };
 
 const root = document.getElementById('app')!;
 /** The table lives in its own host so re-rendering it never removes open windows (which live in root). */
@@ -605,8 +606,10 @@ function paint(e: HTMLElement, fc: FeatureColor): void {
 /** Short chip label: "1/1 Vamp" for creatures, "Scha" style abbreviation for artifacts. */
 function tokenChipLabel(def: TokenDef): string {
   const name = displayName(def, words);
-  const type = def.typeKey ? t(def.typeKey as TKey) : def.type?.trim();
-  const full = def.name?.trim() || type || name;
+  const type = def.typeKey ? words.tr(def.typeKey) : def.type?.trim();
+  let full = def.name?.trim() || type || name;
+  // planeswalkers: first name only ("Sorin")
+  if (def.kind === 'planeswalker' && !def.name?.trim()) full = full.split(/[ ,]/)[0] || full;
   const short = full.length <= 8 ? full : `${full.slice(0, 7)}.`;
   return def.kind === 'creature' ? `${statsLabel(def)} ${short}` : short;
 }
@@ -839,7 +842,7 @@ function updateValues(): void {
       const k = c.dataset.key!;
       const val = getValue(player, k);
       const type = k === LIFE ? undefined : findCounterType(state, k);
-      c.querySelector('.chip-val')!.textContent = val === undefined ? '' : type?.token ? `×${val}` : String(val);
+      c.querySelector('.chip-val')!.textContent = val === undefined ? '' : type?.token && type.token.kind !== 'planeswalker' ? `×${val}` : String(val);
       c.classList.toggle('lethal', type?.lethalAt !== undefined && val !== undefined && val >= type.lethalAt);
     });
   }
@@ -1380,6 +1383,13 @@ function openCounters(playerId: string, rot: number, startTab: CounterTab = 'tok
               chevron: true,
               onClick: () => openTokenLibrary(playerId, rot, close),
             }),
+            card({
+              icon: 'planeswalker',
+              title: t('tokens.planeswalkers'),
+              sub: t('tokens.pwCount', { n: knownTokens(tokenStore).filter((k) => k.def.kind === 'planeswalker').length }),
+              chevron: true,
+              onClick: () => openTokenLibrary(playerId, rot, close, true),
+            }),
           );
           const nb = el('button', 'outline-gold');
           nb.type = 'button';
@@ -1416,7 +1426,7 @@ function openCounters(playerId: string, rot: number, startTab: CounterTab = 'tok
             const row = card({
               lead: type.token ? tokenLead(type.token) : counterLead(type),
               title: counterName(type),
-              sub: type.token ? `${tokenSubline(type.token)} · ×${c.value}` : String(c.value),
+              sub: type.token ? `${tokenSubline(type.token)} · ${type.token.kind === 'planeswalker' ? `${t('tokens.loyalty')} ${c.value}` : `×${c.value}`}` : String(c.value),
               onClick: () => {
                 activeKey.set(playerId, c.typeId);
                 close();
@@ -1464,10 +1474,11 @@ function tokenLead(def: TokenDef): HTMLElement {
 
 function tokenTitle(def: TokenDef): string {
   if (def.name?.trim()) return def.name.trim();
-  return (def.typeKey ? t(def.typeKey as TKey) : def.type?.trim()) || displayName(def, words);
+  return (def.typeKey ? words.tr(def.typeKey) : def.type?.trim()) || displayName(def, words);
 }
 
 function tokenSubline(def: TokenDef): string {
+  if (def.kind === 'planeswalker') return `${t('tokens.loyalty')} ${def.loyalty ?? 0} · ${colorsLabel(def, words)} · ${t('tokenKind.planeswalker')}`;
   if (def.kind === 'artifact') return t('tokenKind.artifact');
   const abil = def.abilities.map((a) => t(`ability.${a}` as TKey)).join(', ');
   const kind = def.artifact ? t('tokenKind.artifactCreature') : t('tokenKind.creature');
@@ -1512,16 +1523,17 @@ function tokenRow(playerId: string, rot: number, def: TokenDef, closeAll: () => 
   return row;
 }
 
-function openTokenLibrary(playerId: string, rot: number, closeParent: () => void): void {
+function openTokenLibrary(playerId: string, rot: number, closeParent: () => void, onlyPlaneswalkers = false): void {
   const closeAll = () => {
     document.querySelectorAll('.overlay').forEach((o) => o.remove());
     closeParent();
   };
   openSheet(
-    t('tokens.libraryAll'),
+    onlyPlaneswalkers ? t('tokens.planeswalkers') : t('tokens.libraryAll'),
     rot,
     (body) => {
       let query = '';
+      const pool = () => knownTokens(tokenStore).filter((k) => !onlyPlaneswalkers || k.def.kind === 'planeswalker');
       const search = el('input', 'text token-search');
       search.type = 'search';
       search.placeholder = t('tokens.search');
@@ -1534,7 +1546,7 @@ function openTokenLibrary(playerId: string, rot: number, closeParent: () => void
       body.append(search, list, el('p', 'muted small', t('tokens.note')));
       const draw = () => {
         list.replaceChildren();
-        const found = searchTokens(knownTokens(tokenStore), query, words);
+        const found = searchTokens(pool(), query, words);
         if (!found.length) list.append(el('p', 'muted', t('tokens.noResults')));
         for (const k of found) {
           let extra: HTMLElement | undefined;
@@ -1555,7 +1567,13 @@ function openTokenLibrary(playerId: string, rot: number, closeParent: () => void
       };
       draw();
     },
-    { back: true, subtitle: t('tokens.count', { n: knownTokens(tokenStore).length }), dot: 'var(--gold)' },
+    {
+      back: true,
+      subtitle: onlyPlaneswalkers
+        ? t('tokens.pwCount', { n: knownTokens(tokenStore).filter((k) => k.def.kind === 'planeswalker').length })
+        : t('tokens.count', { n: knownTokens(tokenStore).length }),
+      dot: 'var(--gold)',
+    },
   );
 }
 
@@ -1576,7 +1594,7 @@ function openTokenEditor(playerId: string, rot: number, base?: TokenDef, editTyp
   delete def.name;
   // built-in type keys become editable text
   if (def.typeKey) {
-    def.type = t(def.typeKey as TKey);
+    def.type = words.tr(def.typeKey);
     delete def.typeKey;
   }
   openSheet(editTypeId ? t('tokens.edit') : t('tokens.editor', { player: playerName(playerId) }), rot, (body, close) => {
@@ -1594,10 +1612,11 @@ function openTokenEditor(playerId: string, rot: number, base?: TokenDef, editTyp
     const draw = () => {
       body.replaceChildren();
       const kind = el('div', 'seg');
-      for (const k of ['creature', 'artifact'] as const) {
+      for (const k of ['creature', 'artifact', 'planeswalker'] as const) {
         kind.append(
           button(def.kind === k ? 'seg-btn on' : 'seg-btn', t(`tokenKind.${k}`), () => {
             def.kind = k;
+            if (k === 'planeswalker' && def.loyalty === undefined) def.loyalty = 3;
             draw();
           }),
         );
@@ -1661,20 +1680,37 @@ function openTokenEditor(playerId: string, rot: number, base?: TokenDef, editTyp
         }
         body.append(el('h3', '', t('tokens.stats')), statRow, el('h3', '', t('tokens.abilities')), abil);
       }
+      if (def.kind === 'planeswalker') {
+        const w = el('div', 'stepper');
+        w.append(
+          button('seg-btn', '−', () => {
+            def.loyalty = Math.max(0, (def.loyalty ?? 3) - 1);
+            draw();
+          }),
+          el('span', 'step-val', String(def.loyalty ?? 3)),
+          button('seg-btn', '+', () => {
+            def.loyalty = Math.min(99, (def.loyalty ?? 3) + 1);
+            draw();
+          }),
+        );
+        const row = el('div', 'stat-row loyalty-row');
+        row.append(w);
+        body.append(el('h3', '', t('tokens.startLoyalty')), row);
+      }
       const typeInput = el('input', 'text');
       typeInput.maxLength = 30;
       typeInput.value = def.type ?? '';
       typeInput.setAttribute('list', 'token-types');
       const dl = el('datalist');
       dl.id = 'token-types';
-      const typeNames = new Set(BUILTIN_TOKENS.filter((b) => b.def.kind === def.kind && b.def.typeKey).map((b) => t(b.def.typeKey as TKey)));
+      const typeNames = new Set(BUILTIN_TOKENS.filter((b) => b.def.kind === def.kind && b.def.typeKey).map((b) => words.tr(b.def.typeKey!)));
       for (const n of typeNames) dl.append(Object.assign(el('option'), { value: n }));
       typeInput.addEventListener('input', () => {
         def.type = typeInput.value;
         updateNames();
       });
       nameInput.placeholder = '';
-      body.append(el('h3', '', t('tokens.type')), typeInput, dl, el('h3', '', `${t('tokens.name')} · ${t('tokens.nameHint')}`), nameInput, sugg);
+      body.append(el('h3', '', def.kind === 'planeswalker' ? t('tokens.pwName') : t('tokens.type')), typeInput, dl, el('h3', '', `${t('tokens.name')} · ${t('tokens.nameHint')}`), nameInput, sugg);
       updateNames();
       body.append(
         button('primary', editTypeId ? t('tokens.save') : t('tokens.add'), () => {

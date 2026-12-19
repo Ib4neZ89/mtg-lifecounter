@@ -32,6 +32,7 @@ import {
   Shield,
   Skull,
   Search,
+  Sparkles,
   Star,
   Swords,
   Tornado,
@@ -95,6 +96,7 @@ const ICONS = {
   food: Apple,
   blood: Droplet,
   artifact: Box,
+  planeswalker: Sparkles,
 } satisfies Record<string, IconNode>;
 
 export type IconName = keyof typeof ICONS;
@@ -125,7 +127,8 @@ export function counterIcon(typeId: string): IconName | undefined {
 }
 
 /** Icon for a token by its built-in type, otherwise creature/artifact. */
-export function tokenIcon(kind: 'creature' | 'artifact', typeKey?: string): IconName {
+export function tokenIcon(kind: 'creature' | 'artifact' | 'planeswalker', typeKey?: string): IconName {
+  if (kind === 'planeswalker') return 'planeswalker';
   if (typeKey === 'tokenType.treasure') return 'treasure';
   if (typeKey === 'tokenType.food') return 'food';
   if (typeKey === 'tokenType.blood') return 'blood';

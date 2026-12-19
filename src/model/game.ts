@@ -395,7 +395,9 @@ export function defineTokenType(state: GameState, def: TokenDef): { state: GameS
   if (existing) return { state, typeId: existing.id };
   let n = 1;
   while (state.customTypes.some((c) => c.id === `tok${n}`)) n++;
-  const type: CounterType = { id: `tok${n}`, symbol: '◆', start: 1, min: 0, custom: true, token: clean };
+  // a planeswalker tile counts loyalty and starts at its printed loyalty
+  const start = clean.kind === 'planeswalker' ? clean.loyalty ?? 0 : 1;
+  const type: CounterType = { id: `tok${n}`, symbol: '◆', start, min: 0, custom: true, token: clean };
   return { state: { ...state, customTypes: [...state.customTypes, type] }, typeId: type.id };
 }
 
@@ -406,12 +408,18 @@ export function updateTokenType(state: GameState, typeId: string, def: TokenDef)
   return { ...state, customTypes: state.customTypes.map((c) => (c.id === typeId ? { ...c, token: clean } : c)) };
 }
 
-/** Adds a token group with one token to the player (or +1 if the player already has this token). */
+/**
+ * Adds a token group with one token to the player (or +1 if the player already has this token).
+ * A planeswalker the player already controls stays unchanged (one tile per planeswalker; legend rule).
+ */
 export function addToken(state: GameState, playerId: string, def: TokenDef, now: number): { state: GameState; typeId: string } {
   const r = defineTokenType(state, def);
   const player = r.state.players.find((p) => p.id === playerId);
   if (!player) return { state, typeId: r.typeId };
-  if (player.counters.some((c) => c.typeId === r.typeId)) return { state: changeValue(r.state, playerId, r.typeId, 1, now), typeId: r.typeId };
+  if (player.counters.some((c) => c.typeId === r.typeId)) {
+    if (r.state.customTypes.find((c) => c.id === r.typeId)?.token?.kind === 'planeswalker') return { state: r.state, typeId: r.typeId };
+    return { state: changeValue(r.state, playerId, r.typeId, 1, now), typeId: r.typeId };
+  }
   return { state: addCounter(r.state, playerId, r.typeId, now), typeId: r.typeId };
 }
 

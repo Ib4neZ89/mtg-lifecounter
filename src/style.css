@@ -1910,3 +1910,12 @@ table.stats th {
   word-break: normal;
   hyphens: auto;
 }
+
+/* long names (planeswalkers) take at most two lines in the focused value */
+.value-label > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}

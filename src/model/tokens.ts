@@ -1,5 +1,7 @@
 import type { KeyValueStore } from './storage';
 
+import { PLANESWALKERS, PW_PREFIX } from './planeswalkers';
+
 export type ManaColor = 'W' | 'U' | 'B' | 'R' | 'G';
 export const MANA_COLORS: readonly ManaColor[] = ['W', 'U', 'B', 'R', 'G'];
 
@@ -26,7 +28,7 @@ export const ABILITIES = [
 export type AbilityId = (typeof ABILITIES)[number];
 
 export interface TokenDef {
-  kind: 'creature' | 'artifact';
+  kind: 'creature' | 'artifact' | 'planeswalker';
   colors: ManaColor[];
   /** Creature that is also an artifact (artifact creature). */
   artifact?: boolean;
@@ -39,6 +41,8 @@ export interface TokenDef {
   type?: string;
   /** Name chosen by the user; otherwise a suggestion is shown. */
   name?: string;
+  /** Planeswalker: printed starting loyalty (the tile then counts loyalty, not tokens). */
+  loyalty?: number;
 }
 
 export interface BuiltinToken {
@@ -142,6 +146,12 @@ export const BUILTIN_TOKENS: readonly BuiltinToken[] = [
   { id: 'dwarf', def: creature(['R'], 2, 2, 'tokenType.dwarf'), tags: ['Hobbit'] },
   { id: 'stoneBoulder', def: artCreature(3, 1, 'tokenType.stoneBoulder', ['defender']), tags: ['Hobbit'] },
   { id: 'axe', def: artifact('tokenType.axe'), tags: ['Hobbit'] },
+  // planeswalkers (src/model/planeswalkers.ts)
+  ...PLANESWALKERS.map((p) => ({
+    id: `pw_${p.id}`,
+    def: { kind: 'planeswalker' as const, colors: [...p.colors], abilities: [], loyalty: p.loyalty, typeKey: `${PW_PREFIX}${p.id}` },
+    tags: [p.en, p.de, ...(p.set === 'war' ? ['Krieg der Funken', 'War of the Spark'] : [])],
+  })),
 ];
 
 /** Tokens of other sets that also appear in The Hobbit token set. */
@@ -166,6 +176,7 @@ export function tokenKey(def: TokenDef): string {
     ...(def.kind === 'creature' && def.artifact ? ['artifact'] : []),
     def.type?.trim().toLocaleLowerCase() || null,
     def.name?.trim().toLocaleLowerCase() || null,
+    ...(def.kind === 'planeswalker' ? ['loyalty', def.loyalty ?? 0] : []),
   ]);
 }
 
@@ -180,6 +191,7 @@ export function cleanDef(def: TokenDef): TokenDef {
     out.power = clampStat(def.power ?? 1);
     out.toughness = clampStat(def.toughness ?? 1);
   }
+  if (def.kind === 'planeswalker') out.loyalty = clampStat(def.loyalty ?? 3);
   if (def.typeKey) out.typeKey = def.typeKey;
   else if (def.type?.trim()) out.type = def.type.trim().slice(0, 30);
   if (def.name?.trim()) out.name = def.name.trim().slice(0, 40);
@@ -214,7 +226,10 @@ export function statsLabel(def: TokenDef): string {
 export function suggestNames(def: TokenDef, w: TokenWords): string[] {
   const type = typeLabel(def, w);
   const out: string[] = [];
-  if (def.kind === 'artifact') {
+  if (def.kind === 'planeswalker') {
+    out.push(type ?? w.tr('tokenKind.planeswalker'));
+    if (type) out.push(`${w.tr('tokenKind.planeswalker')} ${type}`);
+  } else if (def.kind === 'artifact') {
     out.push(type ?? w.tr('tokenKind.artifact'));
     if (type) out.push(`${type} (${w.tr('tokenKind.artifact')})`);
   } else {
@@ -366,6 +381,7 @@ export function searchTokens(list: KnownToken[], query: string, w: TokenWords): 
       w.tr(`tokenKind.${d.kind}`),
       d.kind === 'creature' && d.artifact ? w.tr('tokenKind.artifact') : '',
       statsLabel(d),
+      d.kind === 'planeswalker' ? `${w.tr('tokens.loyalty')} ${d.loyalty ?? 0}` : '',
       ...d.abilities.map((a) => w.tr(`ability.${a}`)),
       ...(t.tags ?? []),
     ]

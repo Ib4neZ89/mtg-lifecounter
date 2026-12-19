@@ -388,14 +388,14 @@ export function quickReviveUntil(state: GameState, playerId: string, now: number
 // ---------- tokens ----------
 
 /** Returns the counter type for a token definition, creating it if needed (same definition = same type). */
-export function defineTokenType(state: GameState, def: TokenDef): { state: GameState; typeId: string } {
+export function defineTokenType(state: GameState, def: TokenDef, forceNew = false): { state: GameState; typeId: string } {
   const clean = cleanDef(def);
   const key = tokenKey(clean);
-  const existing = state.customTypes.find((c) => c.token && tokenKey(c.token) === key);
+  const existing = forceNew ? undefined : state.customTypes.find((c) => c.token && tokenKey(c.token) === key);
   if (existing) return { state, typeId: existing.id };
   let n = 1;
   while (state.customTypes.some((c) => c.id === `tok${n}`)) n++;
-  // a planeswalker tile counts loyalty and starts at its printed loyalty
+  // a planeswalker tile counts loyalty and starts at its starting loyalty
   const start = clean.kind === 'planeswalker' ? clean.loyalty ?? 0 : 1;
   const type: CounterType = { id: `tok${n}`, symbol: '◆', start, min: 0, custom: true, token: clean };
   return { state: { ...state, customTypes: [...state.customTypes, type] }, typeId: type.id };
@@ -410,15 +410,15 @@ export function updateTokenType(state: GameState, typeId: string, def: TokenDef)
 
 /**
  * Adds a token group with one token to the player (or +1 if the player already has this token).
- * A planeswalker the player already controls stays unchanged (one tile per planeswalker; legend rule).
+ * Planeswalker counters always get their own tile (two walkers with the same colour and loyalty stay separate).
  */
 export function addToken(state: GameState, playerId: string, def: TokenDef, now: number): { state: GameState; typeId: string } {
-  const r = defineTokenType(state, def);
+  let r = defineTokenType(state, def);
   const player = r.state.players.find((p) => p.id === playerId);
   if (!player) return { state, typeId: r.typeId };
   if (player.counters.some((c) => c.typeId === r.typeId)) {
-    if (r.state.customTypes.find((c) => c.id === r.typeId)?.token?.kind === 'planeswalker') return { state: r.state, typeId: r.typeId };
-    return { state: changeValue(r.state, playerId, r.typeId, 1, now), typeId: r.typeId };
+    if (def.kind !== 'planeswalker') return { state: changeValue(r.state, playerId, r.typeId, 1, now), typeId: r.typeId };
+    r = defineTokenType(state, def, true);
   }
   return { state: addCounter(r.state, playerId, r.typeId, now), typeId: r.typeId };
 }

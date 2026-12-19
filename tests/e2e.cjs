@@ -352,35 +352,34 @@ const shots = process.argv[3] || null;
   await page.locator('.overlay .token-row', { hasText: 'Soldat' }).first().locator('.fav-btn').click();
   assert.equal(await page.locator('.overlay .fav-btn.on').count(), 4);
   ok('Suche (Fähigkeit, Name, kein Treffer) und Favorit setzen/entfernen');
-  // planeswalkers: own list, tile starts at the printed loyalty and shows no ×
-  await page.locator('.overlay .card', { hasText: 'Kachel zählt die Loyalität' }).click();
-  assert.equal(await page.locator('.overlay').last().locator('.token-row').count(), 74);
-  await shot('13-planeswalker-liste');
-  await page.locator('.overlay').last().locator('.token-search').fill('sorin blutfürst');
-  assert.equal(await page.locator('.overlay').last().locator('.token-row').count(), 1);
-  await page.locator('.overlay').last().locator('.token-row .card').first().click();
-  const pwChip = (n) => page.locator('.panel[data-player="p1"] .chip[data-key^="tok"]', { hasText: n });
-  assert.match(await pwChip('Sorin').innerText(), /^\s*4\s*Sorin\s*$/, 'starts at printed loyalty, no ×');
-  await pwChip('Sorin').click();
-  assert.match(await page.locator('.panel[data-player="p1"] .value-label').innerText(), /Sorin, rachsüchtiger Blutfürst/);
-  assert.equal(await value('p1'), '4');
+  // planeswalker counter: pick colour and starting loyalty; two walkers stay separate tiles
+  const addWalker = async (color, ups) => {
+    await page.locator('.overlay .card', { hasText: 'Planeswalker-Zähler' }).first().click();
+    await page.locator('.overlay .seg-btn', { hasText: color }).click();
+    for (let i = 0; i < ups; i++) await page.locator('.overlay .stepper .seg-btn', { hasText: '+' }).click();
+    await page.locator('.overlay .primary', { hasText: 'Hinzufügen' }).click();
+  };
+  await addWalker('Weiß', 1);
+  assert.equal(await value('p1'), '4', 'starts at chosen loyalty (3 + 1)');
+  assert.match(await page.locator('.panel[data-player="p1"] .value-label').innerText(), /Planeswalker/);
   await zone('p1', 'plus').click();
   assert.equal(await value('p1'), '5');
   await page.locator('.panel[data-player="p1"] .chip-add').click();
-  await page.locator('.overlay .card', { hasText: 'Kachel zählt die Loyalität' }).click();
-  await page.locator('.overlay').last().locator('.token-search').fill('tamiyo geschichten');
-  assert.equal(await page.locator('.overlay').last().locator('.token-row').count(), 1);
-  await page.locator('.overlay').last().locator('.token-row .card').first().click();
-  assert.match(await pwChip('Tamiyo').innerText(), /^\s*5\s*Tamiyo\s*$/);
+  await shot('13-planeswalker-zaehler');
+  await addWalker('Rot', 0);
+  assert.equal(await value('p1'), '3');
+  const walkers = page.locator('.panel[data-player="p1"] .chip[data-key^="tok"]');
+  assert.equal(await walkers.count(), 1, 'first walker is now a tile');
+  assert.match(await walkers.innerText(), /^\s*5\s*Planesw/, 'tile shows loyalty without ×');
   await shot('14-planeswalker-feld');
   await page.locator('.hub').click();
   const undoPw = page.getByRole('button', { name: /Rückgängig/ });
-  for (let i = 0; i < 3; i++) await undoPw.click(); // Tamiyo, +1, Sorin
+  for (let i = 0; i < 3; i++) await undoPw.click(); // red walker, +1, white walker
   await page.locator('.overlay').last().locator('.close-btn').click();
   assert.equal(await page.locator('.panel[data-player="p1"] .chip[data-key^="tok"]').count(), 0);
   assert.equal(await page.locator('.panel[data-player="p1"] .value-label').innerText(), '', 'back to life');
   await page.locator('.panel[data-player="p1"] .chip-add').click();
-  ok('Planeswalker: eigene Liste (74), Suche deutsch, Sorin startet mit 4 Loyalität, +1 geht auf 5, Tamiyo mit 5; Rückgängig räumt auf');
+  ok('Planeswalker-Zähler: Farbe und Start-Loyalität wählbar, +1 zählt, zweiter Planeswalker eigene Kachel ohne ×; Rückgängig räumt auf');
   await page.locator('.overlay .token-row', { hasText: /Vampir[\s\S]*Schwarz/ }).locator('.card').click();
   const vamp = page.locator('.panel[data-player="p1"] .chip[data-key^="tok"]');
   assert.equal(await vamp.count(), 1);
@@ -458,13 +457,13 @@ const shots = process.argv[3] || null;
   const top = await page.locator('.overlay .token-row').allInnerTexts();
   const freq = top.slice(4, 7);
   assert.ok(freq.some((x) => /Goblin\s+1\/1 · Rot · Eile/.test(x)) && freq.some((x) => /Vampir/.test(x)), top.join(' | '));
-  assert.match(await page.locator('.overlay .card', { hasText: 'Alle bekannten' }).innerText(), /151 Spielsteine/);
+  assert.match(await page.locator('.overlay .card', { hasText: 'Alle bekannten' }).innerText(), /77 Spielsteine/);
   await page.locator('.overlay .card', { hasText: 'Alle bekannten' }).click();
-  assert.equal(await page.locator('.overlay').last().locator('.token-row').count(), 151);
+  assert.equal(await page.locator('.overlay').last().locator('.token-row').count(), 77);
   await page.locator('.overlay').last().locator('.token-search').fill('hobbit');
   assert.equal(await page.locator('.overlay').last().locator('.token-row').count(), 11, 'search in the library (The Hobbit set tag)');
   await page.locator('.overlay').last().locator('.back-btn').click();
-  ok('Spielende: genutzte Spielsteine gespeichert, stehen vorne; Liste wächst (149 → 151), Vorlagen bleiben');
+  ok('Spielende: genutzte Spielsteine gespeichert, stehen vorne; Liste wächst (75 → 77), Vorlagen bleiben');
   await page.locator('.overlay').last().locator('.close-btn').click();
 
   // layouts via setup

@@ -1,7 +1,5 @@
 import type { KeyValueStore } from './storage';
 
-import { PLANESWALKERS, PW_PREFIX } from './planeswalkers';
-
 export type ManaColor = 'W' | 'U' | 'B' | 'R' | 'G';
 export const MANA_COLORS: readonly ManaColor[] = ['W', 'U', 'B', 'R', 'G'];
 
@@ -41,7 +39,7 @@ export interface TokenDef {
   type?: string;
   /** Name chosen by the user; otherwise a suggestion is shown. */
   name?: string;
-  /** Planeswalker: printed starting loyalty (the tile then counts loyalty, not tokens). */
+  /** Planeswalker counter: starting loyalty (the tile then counts loyalty, not tokens). */
   loyalty?: number;
 }
 
@@ -146,12 +144,6 @@ export const BUILTIN_TOKENS: readonly BuiltinToken[] = [
   { id: 'dwarf', def: creature(['R'], 2, 2, 'tokenType.dwarf'), tags: ['Hobbit'] },
   { id: 'stoneBoulder', def: artCreature(3, 1, 'tokenType.stoneBoulder', ['defender']), tags: ['Hobbit'] },
   { id: 'axe', def: artifact('tokenType.axe'), tags: ['Hobbit'] },
-  // planeswalkers (src/model/planeswalkers.ts)
-  ...PLANESWALKERS.map((p) => ({
-    id: `pw_${p.id}`,
-    def: { kind: 'planeswalker' as const, colors: [...p.colors], abilities: [], loyalty: p.loyalty, typeKey: `${PW_PREFIX}${p.id}` },
-    tags: [p.en, p.de, ...(p.set === 'war' ? ['Krieg der Funken', 'War of the Spark'] : [])],
-  })),
 ];
 
 /** Tokens of other sets that also appear in The Hobbit token set. */

@@ -223,27 +223,22 @@ describe('favourites and search', () => {
   });
 });
 
-describe('planeswalkers', () => {
-  const pw = (id: string) => BUILTIN_TOKENS.find((b) => b.id === `pw_${id}`)!.def;
-  it('ships War of the Spark and well-known planeswalkers with printed loyalty', () => {
-    const all = BUILTIN_TOKENS.filter((b) => b.def.kind === 'planeswalker');
-    expect(all.length).toBe(74);
-    expect(pw('sorinVengefulBloodlord')).toMatchObject({ colors: ['W', 'B'], loyalty: 4 });
-    expect(pw('tamiyoCollectorOfTales')).toMatchObject({ colors: ['U', 'G'], loyalty: 5 });
+describe('planeswalker counters', () => {
+  const white: TokenDef = { kind: 'planeswalker', colors: ['W'], abilities: [], loyalty: 4 };
+  it('no named planeswalkers are built in', () => {
+    expect(BUILTIN_TOKENS.some((b) => b.def.kind === 'planeswalker')).toBe(false);
   });
-  it('tile starts at the starting loyalty; adding the same planeswalker again changes nothing', () => {
-    let r = addToken(game(), 'p1', pw('sorinVengefulBloodlord'), T0);
-    const value = () => r.state.players[0]!.counters.find((c) => c.typeId === r.typeId)!.value;
-    expect(value()).toBe(4);
-    r = { ...r, state: changeValue(r.state, 'p1', r.typeId, 2, T0 + 1000) };
-    expect(value()).toBe(6);
-    r = addToken(r.state, 'p1', pw('sorinVengefulBloodlord'), T0 + 2000);
-    expect(value()).toBe(6);
-  });
-  it('is found by English or German name and by set', () => {
-    const all = knownTokens(emptyTokenStore());
-    expect(searchTokens(all, 'tamiyo geschichten', w).map((t) => t.def.typeKey)).toEqual(['pw.tamiyoCollectorOfTales']);
-    expect(searchTokens(all, 'vengeful bloodlord', w)).toHaveLength(1);
-    expect(searchTokens(all, 'krieg der funken', w)).toHaveLength(39);
+  it('tile starts at the starting loyalty; each new planeswalker gets its own tile', () => {
+    const a = addToken(game(), 'p1', white, T0);
+    const val = (st: typeof a.state, id: string) => st.players[0]!.counters.find((c) => c.typeId === id)!.value;
+    expect(val(a.state, a.typeId)).toBe(4);
+    const moved = changeValue(a.state, 'p1', a.typeId, 2, T0 + 1000);
+    const b = addToken(moved, 'p1', white, T0 + 2000);
+    expect(b.typeId).not.toBe(a.typeId);
+    expect(val(b.state, a.typeId)).toBe(6);
+    expect(val(b.state, b.typeId)).toBe(4);
+    const red = addToken(b.state, 'p1', { ...white, colors: ['R'], loyalty: 3, name: 'Chandra' }, T0 + 3000);
+    expect(val(red.state, red.typeId)).toBe(3);
+    expect(red.state.players[0]!.counters.filter((c) => c.typeId.startsWith('tok'))).toHaveLength(3);
   });
 });

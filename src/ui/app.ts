@@ -66,7 +66,6 @@ import {
   type TokenStore,
   type TokenWords,
 } from '../model/tokens';
-import { planeswalkerName } from '../model/planeswalkers';
 import { featureColor, type CustomColor, type FeatureColor } from '../model/colors';
 import { computeStats, emptyStats, loadStats, mergeStats, parseStats, saveStats, syncGame, type StatsStore } from '../model/stats';
 import { LIFE, type CounterType, type GameState, type HistoryEntry, type Player, type ValueKey } from '../model/types';
@@ -98,7 +97,7 @@ let refreshTimer = 0;
 let tokenStore: TokenStore = emptyTokenStore();
 /** Search text in the token tab (kept while the sheet redraws). */
 let tokenQuery = '';
-const words: TokenWords = { tr: (k) => (isTKey(k) ? t(k) : planeswalkerName(k, getLang()) ?? k) };
+const words: TokenWords = { tr: (k) => (isTKey(k) ? t(k) : k) };
 
 const root = document.getElementById('app')!;
 /** The table lives in its own host so re-rendering it never removes open windows (which live in root). */
@@ -607,9 +606,7 @@ function paint(e: HTMLElement, fc: FeatureColor): void {
 function tokenChipLabel(def: TokenDef): string {
   const name = displayName(def, words);
   const type = def.typeKey ? words.tr(def.typeKey) : def.type?.trim();
-  let full = def.name?.trim() || type || name;
-  // planeswalkers: first name only ("Sorin")
-  if (def.kind === 'planeswalker' && !def.name?.trim()) full = full.split(/[ ,]/)[0] || full;
+  const full = def.name?.trim() || type || name;
   const short = full.length <= 8 ? full : `${full.slice(0, 7)}.`;
   return def.kind === 'creature' ? `${statsLabel(def)} ${short}` : short;
 }
@@ -1383,13 +1380,7 @@ function openCounters(playerId: string, rot: number, startTab: CounterTab = 'tok
               chevron: true,
               onClick: () => openTokenLibrary(playerId, rot, close),
             }),
-            card({
-              icon: 'planeswalker',
-              title: t('tokens.planeswalkers'),
-              sub: t('tokens.pwCount', { n: knownTokens(tokenStore).filter((k) => k.def.kind === 'planeswalker').length }),
-              chevron: true,
-              onClick: () => openTokenLibrary(playerId, rot, close, true),
-            }),
+            planeswalkerCard(playerId, rot, close),
           );
           const nb = el('button', 'outline-gold');
           nb.type = 'button';
@@ -1415,6 +1406,8 @@ function openCounters(playerId: string, rot: number, startTab: CounterTab = 'tok
           }
           body.append(
             list,
+            section(t('tokenKind.planeswalker')),
+            planeswalkerCard(playerId, rot, close),
             section(t('counters.custom')),
             card({ icon: 'edit', title: t('counters.custom'), sub: t('counters.customSub'), chevron: true, onClick: () => openCustomCounter(playerId, rot, draw) }),
           );
@@ -1463,6 +1456,20 @@ function counterLead(type: CounterType): HTMLElement {
   if (ic) sq.append(icon(ic, 20));
   else sq.append(el('span', 'sq-txt', type.symbol));
   return sq;
+}
+
+/** Entry that opens the editor for a new planeswalker counter (colour, starting loyalty, optional name). */
+function planeswalkerCard(playerId: string, rot: number, close: () => void): HTMLElement {
+  return card({
+    icon: 'planeswalker',
+    title: t('tokens.pwCounter'),
+    sub: t('tokens.pwCounterSub'),
+    chevron: true,
+    onClick: () => {
+      close();
+      openTokenEditor(playerId, rot, { kind: 'planeswalker', colors: [], abilities: [], loyalty: 3 });
+    },
+  });
 }
 
 function tokenLead(def: TokenDef): HTMLElement {
@@ -1523,17 +1530,16 @@ function tokenRow(playerId: string, rot: number, def: TokenDef, closeAll: () => 
   return row;
 }
 
-function openTokenLibrary(playerId: string, rot: number, closeParent: () => void, onlyPlaneswalkers = false): void {
+function openTokenLibrary(playerId: string, rot: number, closeParent: () => void): void {
   const closeAll = () => {
     document.querySelectorAll('.overlay').forEach((o) => o.remove());
     closeParent();
   };
   openSheet(
-    onlyPlaneswalkers ? t('tokens.planeswalkers') : t('tokens.libraryAll'),
+    t('tokens.libraryAll'),
     rot,
     (body) => {
       let query = '';
-      const pool = () => knownTokens(tokenStore).filter((k) => !onlyPlaneswalkers || k.def.kind === 'planeswalker');
       const search = el('input', 'text token-search');
       search.type = 'search';
       search.placeholder = t('tokens.search');
@@ -1546,7 +1552,7 @@ function openTokenLibrary(playerId: string, rot: number, closeParent: () => void
       body.append(search, list, el('p', 'muted small', t('tokens.note')));
       const draw = () => {
         list.replaceChildren();
-        const found = searchTokens(pool(), query, words);
+        const found = searchTokens(knownTokens(tokenStore), query, words);
         if (!found.length) list.append(el('p', 'muted', t('tokens.noResults')));
         for (const k of found) {
           let extra: HTMLElement | undefined;
@@ -1567,13 +1573,7 @@ function openTokenLibrary(playerId: string, rot: number, closeParent: () => void
       };
       draw();
     },
-    {
-      back: true,
-      subtitle: onlyPlaneswalkers
-        ? t('tokens.pwCount', { n: knownTokens(tokenStore).filter((k) => k.def.kind === 'planeswalker').length })
-        : t('tokens.count', { n: knownTokens(tokenStore).length }),
-      dot: 'var(--gold)',
-    },
+    { back: true, subtitle: t('tokens.count', { n: knownTokens(tokenStore).length }), dot: 'var(--gold)' },
   );
 }
 
@@ -1710,7 +1710,8 @@ function openTokenEditor(playerId: string, rot: number, base?: TokenDef, editTyp
         updateNames();
       });
       nameInput.placeholder = '';
-      body.append(el('h3', '', def.kind === 'planeswalker' ? t('tokens.pwName') : t('tokens.type')), typeInput, dl, el('h3', '', `${t('tokens.name')} · ${t('tokens.nameHint')}`), nameInput, sugg);
+      if (def.kind !== 'planeswalker') body.append(el('h3', '', t('tokens.type')), typeInput, dl);
+      body.append(el('h3', '', `${t('tokens.name')} · ${t('tokens.nameHint')}`), nameInput, sugg);
       updateNames();
       body.append(
         button('primary', editTypeId ? t('tokens.save') : t('tokens.add'), () => {

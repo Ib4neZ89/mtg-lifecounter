@@ -2018,3 +2018,9 @@ table.stats th {
 .panel.is-out .big-row {
   display: none;
 }
+
+/* +/− always on the outer edge (request 25.12.): left tile on its left edge, right tile on its right edge */
+.panel.big .big-box:first-child:not(:last-child) .zone-hint {
+  margin-left: 0;
+  margin-right: auto;
+}

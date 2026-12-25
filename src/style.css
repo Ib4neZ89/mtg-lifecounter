@@ -1919,3 +1919,102 @@ table.stats th {
   line-clamp: 2;
   overflow: hidden;
 }
+
+/* ==========================================================================
+   Large seats (tablet, design choice 25.12.): life and the chosen counter as two big tiles side by side,
+   each with + in its upper and − in its lower half; all other tiles in one row below.
+   Chosen in app.ts by the seat's size (at least 560 × 300 px), so phones keep the layout above.
+   ========================================================================== */
+.panel.big .big-row {
+  position: absolute;
+  top: var(--head);
+  left: 3cqw;
+  right: 3cqw;
+  height: calc(62cqh - var(--head));
+  display: flex;
+  gap: 2cqw;
+}
+
+.panel.big .big-box {
+  position: relative;
+  inset: auto;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0;
+  border-radius: 14px;
+  background: rgb(0 0 0 / 0.18);
+  overflow: hidden;
+  container-type: size;
+  pointer-events: auto;
+}
+
+.panel.big .big-box .zone {
+  left: 0;
+  right: 0;
+  height: 50%;
+  padding: 0 5cqw;
+}
+
+.panel.big .big-box .zone-plus {
+  top: 0;
+  bottom: auto;
+  align-items: flex-start;
+  padding-top: 4cqh;
+}
+
+.panel.big .big-box .zone-minus {
+  top: 50%;
+  bottom: auto;
+  align-items: flex-end;
+  padding-bottom: 4cqh;
+}
+
+.panel.big .big-box .zone-hint {
+  font-size: min(20cqh, 13cqw);
+}
+
+.panel.big .big-box .value-label,
+.panel.big .big-box .value-wrap {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.panel.big .big-box .value-label {
+  font-size: clamp(13px, min(10cqh, 7cqw), 24px);
+  margin-bottom: 2cqh;
+}
+
+.panel.big .big-box .value-edit {
+  pointer-events: auto;
+}
+
+.panel.big .big-box .value {
+  font-size: min(56cqh, 34cqw);
+}
+
+.panel.big .big-box .delta {
+  font-size: min(16cqh, 9cqw);
+}
+
+.panel.big .chips {
+  top: calc(62cqh + 2cqw);
+  bottom: 3cqh;
+  left: 3cqw;
+  right: 3cqw;
+  width: auto;
+  flex-flow: row nowrap;
+  align-items: stretch;
+  align-content: stretch;
+}
+
+.panel.big .chip {
+  width: max(56px, min(78cqh, (100cqw - 10cqw) / 6));
+  height: 100cqh;
+  /* percentages would refer to the wide row here */
+  padding: 8px 4px 7px;
+}
+
+.panel.is-out .big-row {
+  display: none;
+}

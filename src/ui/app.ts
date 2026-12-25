@@ -252,6 +252,7 @@ function signature(): string {
     state.players.length,
     moving?.playerId ?? null,
     layoutLandscape(),
+    bigSeats().join(''),
     // edited tokens / own counters change names, symbols and colours on the panel
     state.customTypes,
   ]);
@@ -315,9 +316,30 @@ function renderGameOver(): void {
   root.append(card);
 }
 
+/** App area in layout orientation (the view may be turned by 90°). */
+function appSize(): { w: number; h: number } {
+  const turn = layoutLandscape() !== deviceLandscape();
+  return turn ? { w: window.innerHeight, h: window.innerWidth } : { w: window.innerWidth, h: window.innerHeight };
+}
+
+/** Large seats (tablet): life and the chosen counter each get their own big tile. Measured in the panel's own orientation. */
+const BIG_MIN_W = 560;
+const BIG_MIN_H = 300;
+function bigSeats(): boolean[] {
+  const layout = tableLayout(viewPlayers().length, layoutLandscape());
+  const { w, h } = appSize();
+  return layout.seats.map((seat) => {
+    let pw = (w / layout.cols) * seat.colSpan;
+    let ph = (h / layout.rows) * seat.rowSpan;
+    if (seat.rot === 90 || seat.rot === 270) [pw, ph] = [ph, pw];
+    return pw >= BIG_MIN_W && ph >= BIG_MIN_H;
+  });
+}
+
 function buildTable(): void {
   const players = viewPlayers();
   const layout = tableLayout(players.length, layoutLandscape());
+  const big = bigSeats();
   const table = el('div', moving ? 'table is-moving' : 'table');
   table.style.gridTemplateRows = `repeat(${layout.rows}, 1fr)`;
   table.style.gridTemplateColumns = `repeat(${layout.cols}, 1fr)`;
@@ -327,7 +349,7 @@ function buildTable(): void {
     cell.dataset.index = String(i);
     cell.style.gridRow = `${seat.row} / span ${seat.rowSpan}`;
     cell.style.gridColumn = `${seat.col} / span ${seat.colSpan}`;
-    const panel = buildPanel(player, seat.rot);
+    const panel = big[i] ? buildBigPanel(player, seat.rot) : buildPanel(player, seat.rot);
     cell.append(panel);
     table.append(cell);
   });
@@ -344,44 +366,14 @@ function buildPanel(player: Player, rot: number): HTMLElement {
   panel.dataset.player = player.id;
   panel.style.setProperty('--player', player.color);
 
-  const plus = el('div', 'zone zone-plus');
-  const minus = el('div', 'zone zone-minus');
-  plus.append(el('span', 'zone-hint', '+'));
-  minus.append(el('span', 'zone-hint', '−'));
-  bindHold(plus, () => applyDelta(player.id, key, +1));
-  bindHold(minus, () => applyDelta(player.id, key, -1));
+  const [plus, minus] = zones(player.id, key);
 
   const head = el('div', 'panel-head');
   const name = namePill(player, rot);
   head.append(name, el('span', 'defeated', t('defeated')));
 
   const center = el('div', 'value-box');
-  const label = el('div', 'value-label');
-  if (key !== LIFE) {
-    const type = findCounterType(state, key);
-    const ic = type?.token ? tokenIcon(type.token.kind, type.token.typeKey) : counterIcon(key);
-    if (ic) label.append(icon(ic, 18));
-    else label.append(`${type?.symbol ?? ''} `);
-    label.append(el('span', '', keyLabel(key)));
-  }
-  if (key !== LIFE) {
-    const type = findCounterType(state, key);
-    label.classList.add('pill');
-    paint(label, featureColor(type));
-    // tokens and own counters can be edited from the focused value
-    if (type?.custom) {
-      const edit = button('value-edit', '', () => (type.token ? openTokenEditor(player.id, rot, type.token, type.id) : openCustomCounter(player.id, rot, render, type)));
-      edit.append(icon('edit', 18));
-      edit.setAttribute('aria-label', t('edit.label'));
-      label.append(edit);
-    }
-  }
-  const value = el('div', 'value');
-  value.dataset.value = key;
-  const delta = el('div', 'delta');
-  const wrap = el('div', 'value-wrap');
-  wrap.append(value, delta);
-  center.append(label, wrap);
+  center.append(valueLabel(player, rot, key), valueWrap(key));
 
   // counter tiles (portrait cards) on the other half of the panel
   const chips = el('div', 'chips');
@@ -399,6 +391,98 @@ function buildPanel(player: Player, rot: number): HTMLElement {
   }
 
   panel.append(plus, minus, head, center, chips);
+  if (player.out) panel.append(outBox(player));
+  return panel;
+}
+
+/** Label above a big value: icon and name of the counter (empty for life on phones). */
+function valueLabel(player: Player, rot: number, key: ValueKey, showLife = false): HTMLElement {
+  const label = el('div', 'value-label');
+  if (key === LIFE) {
+    if (showLife) {
+      label.append(icon('life', 18), el('span', '', keyLabel(LIFE)));
+      label.classList.add('pill');
+    }
+    return label;
+  }
+  const type = findCounterType(state, key);
+  const ic = type?.token ? tokenIcon(type.token.kind, type.token.typeKey) : counterIcon(key);
+  if (ic) label.append(icon(ic, 18));
+  else label.append(`${type?.symbol ?? ''} `);
+  label.append(el('span', '', keyLabel(key)));
+  label.classList.add('pill');
+  paint(label, featureColor(type));
+  // tokens and own counters can be edited from the focused value
+  if (type?.custom) {
+    const edit = button('value-edit', '', () => (type.token ? openTokenEditor(player.id, rot, type.token, type.id) : openCustomCounter(player.id, rot, render, type)));
+    edit.append(icon('edit', 18));
+    edit.setAttribute('aria-label', t('edit.label'));
+    label.append(edit);
+  }
+  return label;
+}
+
+function valueWrap(key: ValueKey): HTMLElement {
+  const value = el('div', 'value');
+  value.dataset.value = key;
+  const wrap = el('div', 'value-wrap');
+  wrap.append(value, el('div', 'delta'));
+  return wrap;
+}
+
+/** +/− tap zones: upper half adds, lower half subtracts; holding repeats. */
+function zones(playerId: string, key: ValueKey): [HTMLElement, HTMLElement] {
+  const plus = el('div', 'zone zone-plus');
+  const minus = el('div', 'zone zone-minus');
+  plus.append(el('span', 'zone-hint', '+'));
+  minus.append(el('span', 'zone-hint', '−'));
+  bindHold(plus, () => applyDelta(playerId, key, +1));
+  bindHold(minus, () => applyDelta(playerId, key, -1));
+  return [plus, minus];
+}
+
+/** Counter last shown big next to life on a large seat, so it stays there when life is chosen again. */
+const lastFocus = new Map<string, ValueKey>();
+
+/**
+ * Large seat (tablet, design choice 25.12.): life always visible as a big tile, the chosen counter as a second
+ * big tile beside it, each with + in its upper and − in its lower half; all other tiles in a row below.
+ */
+function buildBigPanel(player: Player, rot: number): HTMLElement {
+  const key = activeKey.get(player.id) ?? LIFE;
+  const has = (k: ValueKey | undefined) => k !== undefined && k !== LIFE && player.counters.some((c) => c.typeId === k);
+  let focus: ValueKey | undefined = key !== LIFE ? key : lastFocus.get(player.id);
+  if (!has(focus)) focus = player.counters[0]?.typeId;
+  if (focus !== undefined) lastFocus.set(player.id, focus);
+
+  const panel = el('div', `panel big rot${rot}${moving?.playerId === player.id ? ' lifted' : ''}${player.out ? ' is-out' : ''}`);
+  panel.dataset.player = player.id;
+  panel.style.setProperty('--player', player.color);
+
+  const head = el('div', 'panel-head');
+  head.append(namePill(player, rot), el('span', 'defeated', t('defeated')));
+
+  const row = el('div', 'big-row');
+  for (const k of focus === undefined ? [LIFE] : [LIFE, focus]) {
+    const box = el('div', 'big-box value-box');
+    box.dataset.key = k;
+    box.append(...zones(player.id, k), valueLabel(player, rot, k, true), valueWrap(k));
+    row.append(box);
+  }
+
+  const chips = el('div', 'chips');
+  const add = button('chip chip-add', '', () => openCounters(player.id, rot));
+  add.append(el('span', 'chip-sym', '＋'), el('span', 'chip-name', t('tile.add')));
+  add.setAttribute('aria-label', t('counters.available'));
+  bindTileGestures(add, player.id, false);
+  chips.append(add);
+  for (const c of player.counters) {
+    const type = findCounterType(state, c.typeId);
+    if (!type || c.typeId === focus) continue;
+    chips.append(chip(player.id, c.typeId, type.token ? tokenChipLabel(type.token) : type.symbol));
+  }
+
+  panel.append(head, row, chips);
   if (player.out) panel.append(outBox(player));
   return panel;
 }
@@ -818,14 +902,15 @@ function updateValues(): void {
   for (const player of state.players) {
     const panel = root.querySelector<HTMLElement>(`.panel[data-player="${player.id}"]`);
     if (!panel) continue;
-    const key = activeKey.get(player.id) ?? LIFE;
-    const v = getValue(player, key);
-    const valueEl = panel.querySelector<HTMLElement>('.value')!;
-    valueEl.textContent = v === undefined ? '–' : String(v);
-    const p = pending.get(`${player.id}|${key}`);
-    const deltaEl = panel.querySelector<HTMLElement>('.delta')!;
-    deltaEl.textContent = p ? fmtDelta(p.delta) : '';
-    deltaEl.classList.toggle('neg', !!p && p.delta < 0);
+    panel.querySelectorAll<HTMLElement>('.value[data-value]').forEach((valueEl) => {
+      const key = valueEl.dataset.value!;
+      const v = getValue(player, key);
+      valueEl.textContent = v === undefined ? '–' : String(v);
+      const p = pending.get(`${player.id}|${key}`);
+      const deltaEl = valueEl.parentElement!.querySelector<HTMLElement>('.delta')!;
+      deltaEl.textContent = p ? fmtDelta(p.delta) : '';
+      deltaEl.classList.toggle('neg', !!p && p.delta < 0);
+    });
     panel.classList.toggle('is-defeated', !player.out && isDefeated(state, player));
     const row = panel.querySelector<HTMLElement>('.chips');
     if (row) row.classList.toggle('more', row.scrollWidth > row.clientWidth + 2);

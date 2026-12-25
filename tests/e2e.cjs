@@ -657,6 +657,26 @@ const shots = process.argv[3] || null;
   await page.setViewportSize({ width: 844, height: 390 });
   await page.waitForTimeout(200);
   await shot('06-quer');
+  assert.equal(await page.locator('.panel.big').count(), 0, 'phone keeps the compact layout');
+
+  // tablet: life and the chosen counter as two big tiles, + upper half, − lower half of each
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await page.waitForTimeout(300);
+  {
+    const n = await page.locator('.panel').count();
+    assert.equal(await page.locator('.panel.big').count(), n, 'tablet: every seat uses the big layout');
+    const P = '.panel.big >> nth=0';
+    const lifeBox = page.locator(P).locator('.big-box[data-key="life"]');
+    const before = Number(await lifeBox.locator('.value').innerText());
+    await lifeBox.locator('.zone-plus').click();
+    await lifeBox.locator('.zone-plus').click();
+    await lifeBox.locator('.zone-minus').click();
+    await page.waitForTimeout(100);
+    assert.equal(Number(await lifeBox.locator('.value').innerText()), before + 1, 'life tile: + upper, − lower');
+    assert.equal(await page.locator(P).locator('.chip[data-key="life"]').count(), 0, 'no life tile in the row');
+  }
+  await shot('15-tablet');
+  ok('Tablet: Leben und gewählter Zähler als große Kacheln, +/− oben und unten');
 
   assert.deepEqual(errors, [], 'no console errors');
   ok('Keine Konsolenfehler');

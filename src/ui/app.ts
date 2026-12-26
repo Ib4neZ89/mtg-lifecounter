@@ -38,7 +38,7 @@ import {
   type PlayerSetup,
 } from '../model/game';
 import { DICE, flipCoin, pickIndex, rollDie } from '../model/random';
-import { loadGame, loadPrefs, saveGame, savePrefs, type AppIconPref, type OrientationPref, type Prefs } from '../model/storage';
+import { loadGame, loadPrefs, saveGame, savePrefs, type AppIconPref, type OrientationPref, type ViewPref, type Prefs } from '../model/storage';
 import { APP_ICONS, appIconPreview, applyAppIcon } from './appIcon';
 import { holdRotation, type Rot } from './tilt';
 import {
@@ -316,24 +316,30 @@ function renderGameOver(): void {
   root.append(card);
 }
 
-/** App area in layout orientation (the view may be turned by 90°). */
-function appSize(): { w: number; h: number } {
-  const turn = layoutLandscape() !== deviceLandscape();
-  return turn ? { w: window.innerHeight, h: window.innerWidth } : { w: window.innerWidth, h: window.innerHeight };
+function viewPref(): ViewPref {
+  return prefs.view ?? 'auto';
 }
 
-/** Large seats (tablet): life and the chosen counter each get their own big tile. Measured in the panel's own orientation. */
-const BIG_MIN_W = 560;
-const BIG_MIN_H = 300;
+function setView(v: ViewPref): void {
+  prefs = { ...prefs, view: v };
+  savePrefs(localStorage, prefs);
+  render();
+}
+
+/** Tablet or larger screen: its shorter side has at least 600 CSS px (phones stay below). */
+function largeDevice(): boolean {
+  return Math.min(window.screen.width, window.screen.height) >= 600;
+}
+
+/** Large view (tablet, request 26.12.): life and the chosen counter each get their own big tile. Switchable in the settings. */
+function largeView(): boolean {
+  const v = viewPref();
+  return v === 'auto' ? largeDevice() : v === 'large';
+}
+
 function bigSeats(): boolean[] {
-  const layout = tableLayout(viewPlayers().length, layoutLandscape());
-  const { w, h } = appSize();
-  return layout.seats.map((seat) => {
-    let pw = (w / layout.cols) * seat.colSpan;
-    let ph = (h / layout.rows) * seat.rowSpan;
-    if (seat.rot === 90 || seat.rot === 270) [pw, ph] = [ph, pw];
-    return pw >= BIG_MIN_W && ph >= BIG_MIN_H;
-  });
+  const big = largeView();
+  return tableLayout(viewPlayers().length, layoutLandscape()).seats.map(() => big);
 }
 
 function buildTable(): void {
@@ -462,8 +468,16 @@ function buildBigPanel(player: Player, rot: number): HTMLElement {
   const head = el('div', 'panel-head');
   head.append(namePill(player, rot), el('span', 'defeated', t('defeated')));
 
+  // life always on the left half; the right half stays reserved for a counter (request 26.12.)
   const row = el('div', 'big-row');
-  for (const k of focus === undefined ? [LIFE] : [LIFE, focus]) {
+  for (const k of [LIFE, focus]) {
+    if (k === undefined) {
+      const empty = button('big-box big-empty', '', () => openCounters(player.id, rot));
+      empty.append(el('span', 'big-empty-sym', '＋'), el('span', 'big-empty-name', t('big.pick')));
+      empty.setAttribute('aria-label', t('counters.available'));
+      row.append(empty);
+      continue;
+    }
     const box = el('div', 'big-box value-box');
     box.dataset.key = k;
     box.append(...zones(player.id, k), valueLabel(player, rot, k, true), valueWrap(k));
@@ -1214,7 +1228,25 @@ function openMenu(): void {
         seg.append(b);
       }
       orient.append(head, seg);
-      body.append(grid2(...settings), orient, appIconCard(), footBtn(t('menu.back'), close));
+      const view = el('div', 'view-card');
+      const vhead = el('div', 'orient-head');
+      vhead.append(icon('view', 22), el('span', 'card-title', t('menu.view')));
+      const vseg = el('div', 'seg');
+      const vopts: [ViewPref, TKey][] = [
+        ['auto', 'view.auto'],
+        ['compact', 'view.compact'],
+        ['large', 'view.large'],
+      ];
+      for (const [v, key] of vopts) {
+        const b = button(viewPref() === v ? 'seg-btn on' : 'seg-btn', t(key), () => {
+          setView(v);
+          vseg.querySelectorAll('.seg-btn').forEach((x) => x.classList.remove('on'));
+          b.classList.add('on');
+        });
+        vseg.append(b);
+      }
+      view.append(vhead, vseg);
+      body.append(grid2(...settings), orient, view, appIconCard(), footBtn(t('menu.back'), close));
     },
     { subtitle: gameSubtitle(), dot: 'var(--gold)' },
   );

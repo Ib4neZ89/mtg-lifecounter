@@ -1477,7 +1477,8 @@ table.stats th {
   inset: 0;
 }
 
-.orient-card {
+.orient-card,
+.view-card {
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -1498,7 +1499,8 @@ table.stats th {
   color: var(--fg);
 }
 
-.orient-card .seg-btn {
+.orient-card .seg-btn,
+.view-card .seg-btn {
   flex: 1 0 0;
   min-width: 0;
   font-size: 14px;
@@ -2023,4 +2025,28 @@ table.stats th {
 .panel.big .big-box:first-child:not(:last-child) .zone-hint {
   margin-left: 0;
   margin-right: auto;
+}
+
+/* reserved counter area while no counter is chosen (request 26.12.) */
+.panel.big .big-empty {
+  border: 0;
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--gold) 70%, transparent);
+  color: var(--gold-text);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4cqh;
+}
+
+.big-empty-sym {
+  font-size: min(30cqh, 16cqw);
+  font-weight: 300;
+  line-height: 1;
+}
+
+.big-empty-name {
+  font-size: clamp(13px, min(10cqh, 7cqw), 22px);
+  font-weight: 600;
 }

@@ -9,8 +9,8 @@ function memStore(init: Record<string, string> = {}): KeyValueStore & { data: Re
 describe('prefs', () => {
   it('keeps a valid app icon choice', () => {
     const store = memStore();
-    savePrefs(store, { appIcon: 'classic', orientation: 'portrait' });
-    expect(loadPrefs(store)).toEqual({ appIcon: 'classic', orientation: 'portrait' });
+    savePrefs(store, { appIcon: 'classic', orientation: 'portrait', view: 'large' });
+    expect(loadPrefs(store)).toEqual({ appIcon: 'classic', orientation: 'portrait', view: 'large' });
   });
 
   it('drops unknown app icon values', () => {

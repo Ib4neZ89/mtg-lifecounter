@@ -48,11 +48,15 @@ export function saveGame(store: KeyValueStore, state: GameState): boolean {
 
 export type OrientationPref = 'auto' | 'portrait' | 'landscape';
 export type AppIconPref = 'default' | 'classic';
+/** auto = by device (tablet/large screen → large, phone → compact) */
+export type ViewPref = 'auto' | 'compact' | 'large';
 
 export interface Prefs {
   lang?: 'de' | 'en';
   /** auto = follow the device; portrait/landscape = the app turns its view if the device is held the other way */
   orientation?: OrientationPref;
+  /** compact = phone layout, large = life and chosen counter as big tiles */
+  view?: ViewPref;
   /** icon used for the browser tab and when the app is added to the home screen */
   appIcon?: AppIconPref;
 }
@@ -66,6 +70,8 @@ export function loadPrefs(store: KeyValueStore): Prefs {
       if (lang === 'de' || lang === 'en') out.lang = lang;
       const o = (p as Prefs).orientation;
       if (o === 'auto' || o === 'portrait' || o === 'landscape') out.orientation = o;
+      const v = (p as Prefs).view;
+      if (v === 'auto' || v === 'compact' || v === 'large') out.view = v;
       const ic = (p as Prefs).appIcon;
       if (ic === 'default' || ic === 'classic') out.appIcon = ic;
       return out;

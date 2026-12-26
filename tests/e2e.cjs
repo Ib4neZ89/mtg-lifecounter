@@ -619,7 +619,7 @@ const shots = process.argv[3] || null;
   await page.locator('.hub').click();
   const iconCard = page.locator('.overlay .appicon-card');
   assert.ok(await iconCard.isVisible());
-  assert.ok(await iconCard.evaluate((e) => e.previousElementSibling.classList.contains('orient-card')), 'below orientation, at the end');
+  assert.ok(await iconCard.evaluate((e) => e.previousElementSibling.classList.contains('view-card')), 'below orientation and view, at the end');
   assert.ok(await iconCard.locator('.appicon-opt[data-icon="default"]').evaluate((e) => e.classList.contains('on')), 'default icon preselected');
   const links = () => page.evaluate(() => ({
     fav: document.querySelector('link[rel="icon"]').getAttribute('href'),
@@ -658,8 +658,19 @@ const shots = process.argv[3] || null;
   await page.waitForTimeout(200);
   await shot('06-quer');
   assert.equal(await page.locator('.panel.big').count(), 0, 'phone keeps the compact layout');
+  await page.locator('.hub').click();
+  await page.locator('.overlay .view-card .seg-btn').nth(2).click();
+  await page.locator('.overlay').last().locator('.close-btn').click();
+  await page.waitForTimeout(200);
+  assert.equal(await page.locator('.panel.big').count(), await page.locator('.panel').count(), 'large view can be chosen on a phone');
+  await shot('19-handy-gross');
+  await page.locator('.hub').click();
+  await page.locator('.overlay .view-card .seg-btn').nth(0).click();
+  await page.locator('.overlay').last().locator('.close-btn').click();
+  await page.waitForTimeout(200);
 
-  // tablet: life and the chosen counter as two big tiles, + upper half, − lower half of each
+  // tablet: life and the chosen counter as two big tiles, + upper half, − lower half of each.
+  // "Automatisch" follows the screen: tablet-sized screen → large view
   await page.setViewportSize({ width: 1180, height: 820 });
   await page.waitForTimeout(300);
   {
@@ -674,9 +685,26 @@ const shots = process.argv[3] || null;
     await page.waitForTimeout(100);
     assert.equal(Number(await lifeBox.locator('.value').innerText()), before + 1, 'life tile: + upper, − lower');
     assert.equal(await page.locator(P).locator('.chip[data-key="life"]').count(), 0, 'no life tile in the row');
+    // life stays on the left half, the right half is reserved even without a counter
+    const boxes = page.locator('.panel.big').filter({ hasNot: page.locator('.big-box[data-key]:not([data-key="life"])') }).first();
+    assert.equal(await boxes.locator('.big-empty').count(), 1, 'reserved counter area without a counter');
+    const [lb, eb] = [await boxes.locator('.big-box[data-key="life"]').boundingBox(), await boxes.locator('.big-empty').boundingBox()];
+    assert.ok(Math.abs(lb.width - eb.width) < 2, 'life tile keeps half the width');
   }
-  await shot('15-tablet');
-  ok('Tablet: Leben und gewählter Zähler als große Kacheln, +/− oben und unten');
+  await shot('20-tablet');
+  // back to compact, then automatic; the choice survives a reload
+  await page.locator('.hub').click();
+  await page.locator('.overlay .view-card .seg-btn').nth(1).click();
+  await page.locator('.overlay').last().locator('.close-btn').click();
+  await page.waitForTimeout(200);
+  assert.equal(await page.locator('.panel.big').count(), 0, 'compact view chosen');
+  await page.reload();
+  await page.waitForSelector('.panel');
+  assert.equal(await page.locator('.panel.big').count(), 0, 'compact view kept after reload');
+  await page.locator('.hub').click();
+  await page.locator('.overlay .view-card .seg-btn').nth(0).click();
+  await page.locator('.overlay').last().locator('.close-btn').click();
+  ok('Tablet: Automatisch wählt Groß, Leben links und reserviertem Zählerbereich, +/− oben und unten; Umschalten auf Kompakt bleibt nach Neuladen');
 
   assert.deepEqual(errors, [], 'no console errors');
   ok('Keine Konsolenfehler');
